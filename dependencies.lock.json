@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "repositories": [
+    {
+      "path": "third_party/mewjector",
+      "url": "https://github.com/githubuser508/mewjector.git",
+      "commit": "ef8b86c76a775b0ecc9a10b904c617e280796a64",
+      "role": "dependency",
+      "license_files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "path": "third_party/mewgenics-ui-api",
+      "url": "https://github.com/Pseudonym-Tim/mewgenics-ui-api.git",
+      "commit": "fffef60696c50f0748052da8e6a1fb12dfaabbe9",
+      "role": "dependency",
+      "license_files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "path": "third_party/json",
+      "url": "https://github.com/nlohmann/json.git",
+      "commit": "55f93686c01528224f448c19128836e7df245f72",
+      "role": "dependency",
+      "license_files": [
+        "LICENSE.MIT"
+      ]
+    },
+    {
+      "path": "third_party/lz4",
+      "url": "https://github.com/lz4/lz4.git",
+      "commit": "ebb370ca83af193212df4dcbadcc5d87bc0de2f0",
+      "role": "dependency",
+      "license_files": [
+        "lib/LICENSE"
+      ]
+    }
+  ]
+}

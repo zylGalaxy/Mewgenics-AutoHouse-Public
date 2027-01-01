@@ -1,0 +1,12 @@
+{
+  "trials": 64,
+  "seed": 1912,
+  "maturity_days": 2,
+  "senior_age": 15,
+  "daily_food": 500,
+  "daily_moves": 3,
+  "cooldown_days": 3,
+  "senior_daily_mortality": 0.04,
+  "max_route_kinship": 0.35,
+  "move_cost": 0.01
+}

@@ -1,0 +1,38 @@
+{
+  "game_build_id": "25143593",
+  "status": "design_baseline_pending_game_calibration",
+  "birth_reset_probability": 0.2,
+  "parent_a_probability": 0.5,
+  "reset_pools": {},
+  "part_selection_weights": {},
+  "enhancements": {
+    "prefer_higher_stats": false,
+    "protect_parental_target_mutations": false,
+    "prefer_target_skills": false
+  },
+  "executable_sha256": "4127cd6a792ae528bca6f65a8873dd61789591937d87656c2b586a5e30eb77ea",
+  "sex_codes": {},
+  "skills": {
+    "active_base": [
+      0.2,
+      0.02
+    ],
+    "active_slope": [
+      0.025,
+      0.005
+    ],
+    "passive_base": 0.05,
+    "passive_slope": 0.01,
+    "active_capacity": 4,
+    "passive_capacity": 2
+  },
+  "disorders": {
+    "parent_attempt": 0.15,
+    "new_floor": 0.02,
+    "coi_slope": 0.4,
+    "offset": -0.06
+  },
+  "stat_delta_pool": {
+    "0": 1.0
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "game_build_id": "27388741",
+  "executable_sha256": "f6cb94028a1c77fc29d48a0c6a1f5e1fd05dd810638913399e52b387c4f115b9",
+  "status": "beta_static_candidate_selection_and_native_inputs_uncalibrated",
+  "birth_reset_probability": 0.2,
+  "parent_a_probability": 0.5,
+  "stat_delta_pool": {"0": 1.0},
+  "sex_codes": {"0": "male", "1": "female", "2": "neutral"},
+  "enhancements": {
+    "prefer_higher_stats": false,
+    "protect_parental_target_mutations": false,
+    "prefer_target_skills": false
+  },
+  "verification": {
+    "candidate_selection": "1F39F3/1F3A3F stats sort; 1F3B02/1F3B4E remainder COI sort; 1F3BE5 room exemption",
+    "birth_generation": "1F377D calls DD4B0; DD4F5 obtains native COI; DD557 calls AD440",
+    "room_inputs": "1F32DA BreedSuppression, 1F3300 PreventIncest, 1F36FE AllowGayKittens, 1F372D PreventKittens"
+  }
+}

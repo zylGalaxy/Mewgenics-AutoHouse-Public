@@ -1,0 +1,30 @@
+{
+  "seed": 2212,
+  "iterations": 18000,
+  "max_changes": 16,
+  "max_new_exemptions": 1,
+  "max_mean_retained": 14,
+  "days": 14,
+  "samples": 280,
+  "workers": 8,
+  "locked_ids": [],
+  "change_cost": 0.08,
+  "cat_cost": 0.01,
+  "utility_weight": 0.01,
+  "exemption_value": 5,
+  "appeal_target": 100,
+  "appeal_min": 80,
+  "appeal_weight": 0.3,
+  "food_target": 500,
+  "food_min": 500,
+  "food_weight": 0.03,
+  "evolution": {"attempt_value": 1, "full_pool_bonus": 2},
+  "weights": {
+    "default": {"Comfort": 1, "Stimulation": 0.5, "Health": 0.1}
+  },
+  "role_weights": {
+    "storage": {"Comfort": 0, "Stimulation": 0, "Health": 0.1},
+    "mutation": {"Comfort": 0.25, "Stimulation": 0, "Health": 0.1},
+    "mutation_fight": {"Comfort": 0, "Stimulation": 0, "Health": 0.1}
+  }
+}

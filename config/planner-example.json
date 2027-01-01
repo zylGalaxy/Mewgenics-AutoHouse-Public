@@ -1,0 +1,23 @@
+{
+  "seed": 42,
+  "iterations": 2000,
+  "greedy_passes": 3,
+  "top_k": 8,
+  "temperature": 1.0,
+  "cooling": 0.995,
+  "safe_ids": [],
+  "task_ids": [],
+  "rooms": [
+    {
+      "id": "replace-with-an-observed-room-id",
+      "role": "breeding",
+      "capacity": 12,
+      "pair_capacity": 4,
+      "safe": true,
+      "breeding": true,
+      "stimulation": 0.0,
+      "exemption": "unknown",
+      "evidence": "Template only: review safety/capacity and use observed stimulation before offline planning"
+    }
+  ]
+}

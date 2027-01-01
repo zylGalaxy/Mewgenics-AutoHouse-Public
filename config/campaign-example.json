@@ -1,0 +1,23 @@
+{
+  "start": {
+    "food": 20, "coins": 0, "scripted": true, "sunday": 7,
+    "founders": [
+      {"age": 2, "stats": [6,4,7,5,6,3,4], "active": ["Spit"], "passive": ["SelfAssured"], "injury": 0},
+      {"age": 2, "stats": [3,6,5,7,3,5,6], "active": ["Roll"], "passive": ["HotBlooded"], "injury": 0}
+    ]
+  },
+  "player": {
+    "trip_interval": 3, "move_budget": 4, "population": 14, "buy_price": 20,
+    "priority": ["Frank", "Butch", "Jack", "Tracy", "Tink"],
+    "npc_unlocks": "build", "adherence": 1.0
+  },
+  "model": {
+    "battle": "fixed", "clear_rates": [0.93,0.87,0.80], "strength_slope": 0.012,
+    "normal_battles": 4, "injury": 0.105, "death": 0.022, "trip_mutation": 0.045,
+    "defense_win": 0.80, "room_fight": 0.09, "attraction": 0.61, "fertility": 0.95,
+    "effect_share": 0.35,
+    "furniture_drop": 0.36, "iterations": 32
+  },
+  "furniture_columns": ["appeal","comfort","stim","health","evo"],
+  "furniture": [[3,0,1,0,0],[0,3,0,0,0],[1,0,3,0,0],[1,0,0,2,0],[0,1,1,0,0],[0,0,0,0,2]]
+}

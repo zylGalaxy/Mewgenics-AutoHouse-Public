@@ -1,0 +1,749 @@
+{
+  "schema_version": 1,
+  "game_build_id": "27561992",
+  "executable_sha256": "75fd129bd50cb7fc056530032f8846166795baed48b3a0a745fc3e1ddb230428",
+  "support_status": "static_verified_live_pending",
+  "mewui_upstream_files": {
+    "src/native/mew_ui_api.h": "12c9b151644c0d212b7045c2fd60ab15354415f21a8d67337644b4d1e1a7dac0",
+    "src/native/mew_ui_api.c": "6b6bcbabf744df2c792b8a1dacbe051eab057f70ea627357496121783e8a3052",
+    "src/native/mewjector.h": "1ef99a7d9fe3afe61c59ba7a04bbe5d18f606b86aa12dfbb000e4e8eaf5eb7b4",
+    "re_tools/mew_ui_api_signatures.json": "318530b12cbfb28a084a37dffe06ebb6f1ec2db7fe9c76d9e708a1ffac79fe68"
+  },
+  "mewui_values": {
+    "MEW_RVA_MEWDIRECTOR_SINGLETON": 21061456,
+    "MEW_RVA_ALLOC_COMPONENT_FROM_TYPE": 9997184,
+    "MEW_RVA_SCENE_REGISTER_COMPONENT": 10004944,
+    "MEW_RVA_RESIZE_PTR_ARRAY": 14126664,
+    "MEW_RVA_CONTEXT_FROM_MANAGER": 10005104,
+    "MEW_RVA_SCENE_READY_UPDATE": 10003168,
+    "MEW_RVA_SCENE_READY_UPDATE_STOLEN_BYTES": 15,
+    "MEW_RVA_CONTEXT_ATTACH_COMPONENT_REF": 297456,
+    "MEW_RVA_UI_FIND_CHILD_BY_NAME": 1211584,
+    "MEW_RVA_FIND_UI_CHILD_ALT": 373776,
+    "MEW_RVA_UI_FIND_NODE_BY_PATH_OR_NAME": 10199472,
+    "MEW_RVA_UI_ROOT_SET_TEXT_STRING": 10075408,
+    "MEW_RVA_UI_ROOT_SET_TEXT_WIDE_STRING": 10075520,
+    "MEW_RVA_INIT_NARROW_STRING": 341248,
+    "MEW_RVA_DESTROY_NARROW_STRING": 340368,
+    "MEW_RVA_ASSIGN_NARROW_STRING_LITERAL": 338656,
+    "MEW_RVA_MOVE_WIDE_STRING": 415120,
+    "MEW_RVA_ASSIGN_WIDE_STRING_DATA": 377952,
+    "MEW_RVA_COPY_WIDE_STRING_OBJECT": 377712,
+    "MEW_RVA_DESTROY_WIDE_STRING": 339104,
+    "MEW_RVA_LOCALIZE_NARROW_KEY": 9968368,
+    "MEW_RVA_SET_TEXT_ELEMENT_STRING": 10150816,
+    "MEW_RVA_SET_TEXT_ELEMENT_WIDE_STRING": 10151088,
+    "MEW_RVA_MOVIECLIP_GOTO_AND_PLAY_FRAME": 10258240,
+    "MEW_RVA_GET_AUDIO_SOURCE_FROM_COMPONENT": 306400,
+    "MEW_RVA_AUDIO_SOURCE_PLAY_SOUND_EVENT": 9940048,
+    "MEW_RVA_BUTTON_CONSTRUCT": 1344528,
+    "MEW_RVA_BUTTON_SETUP_FROM_NODE": 10082432,
+    "MEW_RVA_BUTTON_UPDATE": 10082752,
+    "MEW_RVA_BUTTON_ACTIVATE": 10084208,
+    "MEW_RVA_BUTTON_ACTIVATE_STOLEN_BYTES": 15,
+    "MEW_RVA_BUTTON_CAN_ACTIVATE": 10084736,
+    "MEW_RVA_BUTTON_CAN_ACTIVATE_STOLEN_BYTES": 15,
+    "MEW_RVA_BUTTON_TYPE_DESCRIPTOR": 21187344,
+    "MEW_RVA_LOCALIZATION_MANAGER": 20973600,
+    "MEW_OFF_MEWDIRECTOR_DIRECTOR": 40,
+    "MEW_OFF_SCENE_COMPONENT_LISTS": 24,
+    "MEW_OFF_SCENE_DOING_DESTRUCTION": 1200,
+    "MEW_OFF_SCENE_NAME": 1208,
+    "MEW_OFF_SCENE_SKIP_READY_TICK_A": 1240,
+    "MEW_OFF_SCENE_SKIP_READY_TICK_B": 1242,
+    "MEW_OFF_SCENE_SKIP_READY_TICK_C": 1243,
+    "MEW_OFF_COMPONENT_FLAGS_A": 12,
+    "MEW_OFF_COMPONENT_FLAGS_B": 13,
+    "MEW_OFF_COMPONENT_LAYER": 14,
+    "MEW_OFF_COMPONENT_ENABLED": 16,
+    "MEW_OFF_COMPONENT_CONTEXT": 24,
+    "MEW_OFF_COMPONENT_MANAGER": 32,
+    "MEW_OFF_COMPONENT_MANAGER_HEADER": 40,
+    "MEW_OFF_BUTTON_NODE": 72,
+    "MEW_OFF_BUTTON_MOUSE_GROUP": 80,
+    "MEW_OFF_BUTTON_ROLE_NAME": 504,
+    "MEW_OFF_BUTTON_LABEL_TEXT": 440,
+    "MEW_OFF_BUTTON_LOCK_DISABLE_BYTE": 88,
+    "MEW_OFF_BUTTON_ACTIVATE_BYTE": 89,
+    "MEW_OFF_BUTTON_MOUSE_STRICT_BYTE": 91,
+    "MEW_OFF_BUTTON_STATE": 752,
+    "MEW_OFF_BUTTON_PREVIOUS_STATE": 760,
+    "MEW_OFF_BUTTON_MODE": 764,
+    "MEW_OFF_BUTTON_STATE_NODE_NAMES": 768,
+    "MEW_OFF_CONTEXT_COMPONENT_REFS": 32,
+    "MEW_OFF_CONTEXT_LAYER": 25,
+    "MEW_OFF_MANAGER_BUCKET_UPDATE_CAPACITY": 216,
+    "MEW_OFF_MANAGER_BUCKET_UPDATE_SIZE": 220,
+    "MEW_OFF_MANAGER_BUCKET_UPDATE_DATA": 224,
+    "MEW_OFF_MANAGER_BUCKET_CLICK_CAPACITY": 288,
+    "MEW_OFF_MANAGER_BUCKET_CLICK_SIZE": 292,
+    "MEW_OFF_MANAGER_BUCKET_CLICK_DATA": 296,
+    "MEW_OFF_MANAGER_BUCKET_RENDER_CAPACITY": 864,
+    "MEW_OFF_MANAGER_BUCKET_RENDER_SIZE": 868,
+    "MEW_OFF_MANAGER_BUCKET_RENDER_DATA": 872,
+    "MEW_SIZE_BUTTON": 960,
+    "MEW_SIZE_CALLBACK_BINDING_SCRATCH": 64
+  },
+  "mewui_signature_overrides": {
+    "MEW_RVA_MEWDIRECTOR_SINGLETON": {
+      "pattern": "83 3B 01 75 0B 41 C7 86 20 0E 00 00 02 00 00 00 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 38 85 58"
+    }
+  },
+  "native_read_checks": [
+    {
+      "rva": 2135995,
+      "bytes": "488b9180000000488b8898050000"
+    },
+    {
+      "rva": 901615,
+      "bytes": "488b4118"
+    },
+    {
+      "rva": 2338433,
+      "bytes": "488d97b80b0000"
+    },
+    {
+      "rva": 2339061,
+      "bytes": "488d8ff0060000"
+    },
+    {
+      "rva": 2339987,
+      "bytes": "488d97100c0000"
+    },
+    {
+      "rva": 812160,
+      "bytes": "48895c24205556574154415541564157"
+    },
+    {
+      "rva": 884576,
+      "bytes": "40534883ec40"
+    },
+    {
+      "rva": 3112400,
+      "bytes": "40534883ec2080b95801000000"
+    },
+    {
+      "rva": 3111664,
+      "bytes": "40574883ec30488b4120"
+    },
+    {
+      "rva": 735296,
+      "bytes": "40534883ec20488bda"
+    },
+    {
+      "rva": 704256,
+      "bytes": "48895c24104889742418574881ec8000000033"
+    },
+    {
+      "rva": 704688,
+      "bytes": "48895c24104889742418574881ec8000000033"
+    },
+    {
+      "rva": 2337611,
+      "bytes": "c7453013000000"
+    },
+    {
+      "rva": 882128,
+      "bytes": "48895c2408574881ecc0000000488b81480c0000488bda488bf9440f29542470440f28d248"
+    },
+    {
+      "rva": 7918384,
+      "bytes": "488bc448894808555356574154415541564157488da8e8f7ffff48"
+    },
+    {
+      "rva": 1818544,
+      "bytes": "48895c240848897424104c894c2420574883ec20488b79080f57c0488b"
+    },
+    {
+      "rva": 953962,
+      "bytes": "f2440f1005edba0801"
+    },
+    {
+      "rva": 954052,
+      "bytes": "f20f100534bc0801"
+    },
+    {
+      "rva": 18303328,
+      "bytes": "9a9999999999b93f"
+    },
+    {
+      "rva": 18303744,
+      "bytes": "cdccccccccccec3f"
+    },
+    {
+      "rva": 2046008,
+      "bytes": "8b4658413b4658752e83f8027429488d1513a6d300"
+    },
+    {
+      "rva": 2045079,
+      "bytes": "41b827000000488bc8e80b8bfcff"
+    },
+    {
+      "rva": 1818448,
+      "bytes": "48895c240848896c24104889742418574883ec20488b7908498bf0488b198bea483bdf74246666660f1f84000000"
+    },
+    {
+      "rva": 1818496,
+      "bytes": "4533c94c8bc68bd5488bcbe8a0efffff4883c328483bdf75e7"
+    },
+    {
+      "rva": 709584,
+      "bytes": "488bc4555356574154415541564157488da828ffffff4881ec980100000f2970"
+    },
+    {
+      "rva": 709708,
+      "bytes": "f2440f101573750c01f2440f1155c0f20f100d45740c01f20f114dc8f2440f101d8f740c01f2440f115dd0f20f100511750c01f20f1145f0f20f1145f8"
+    },
+    {
+      "rva": 705584,
+      "bytes": "48895c24084889742410574883ec208b02488bda418b10498bf8f20f10442458488bf1f20f104c24"
+    },
+    {
+      "rva": 708112,
+      "bytes": "48895c2408488974241848897c2420554154415541564157488d6c24c94881eca0000000"
+    },
+    {
+      "rva": 708752,
+      "bytes": "48895c240848897424185557415441564157488bec4881ec80000000"
+    },
+    {
+      "rva": 3111693,
+      "bytes": "8b576c33c083ea0448898f3001000085d2"
+    },
+    {
+      "rva": 3111778,
+      "bytes": "ba1c000000488bc8e8e143ecff"
+    },
+    {
+      "rva": 1816461,
+      "bytes": "f20f5935cb91fb00"
+    },
+    {
+      "rva": 8230160,
+      "bytes": "4889542410534883ec604c8bc9488d"
+    },
+    {
+      "rva": 705196,
+      "bytes": "488b0d3d6a35018bd08b0748c1e220480bd0e84dd27200"
+    },
+    {
+      "rva": 705243,
+      "bytes": "39b0a80000007444"
+    },
+    {
+      "rva": 713206,
+      "bytes": "418b577848c1e2204883ca0a488b0de74a3501e802b3720083"
+    },
+    {
+      "rva": 9839252,
+      "bytes": "83bea800000003"
+    },
+    {
+      "rva": 8213056,
+      "bytes": "48895c24084889542410574883ec40488bfa"
+    },
+    {
+      "rva": 8215950,
+      "bytes": "4d8bc7488d542440488bcbe802840000488b18498bcfe8e7d387ff488d433048"
+    },
+    {
+      "rva": 2350976,
+      "bytes": "48895c240848897424184889542410574883ec20488bda488bf9"
+    },
+    {
+      "rva": 2351044,
+      "bytes": "4883b9b801000000751a4c8b81e0000000488b91d80000004881c1a8010000e8b85b0000488bd3488d8fa8010000e83938faff84"
+    },
+    {
+      "rva": 9830832,
+      "bytes": "48895c2408488974241848897c242048895424105541"
+    },
+    {
+      "rva": 770537,
+      "bytes": "f20f10058792e400f20f1145bf0fb6058392e4008845c7c645c800488d55bf488b0de16a3401e82c907100488bd0488bcfe891b90000"
+    },
+    {
+      "rva": 340368,
+      "bytes": "40534883ec20488b5118488bd94883fa"
+    },
+    {
+      "rva": 2135984,
+      "bytes": "4883ec28488b0595c72001"
+    },
+    {
+      "rva": 2104053,
+      "bytes": "33c0488983f0000000488983e800000048898300010000488983f800"
+    },
+    {
+      "rva": 3112804,
+      "bytes": "498db540010000488b1e488b7e0848"
+    },
+    {
+      "rva": 3134064,
+      "bytes": "488b4750418d0c1c0fb634014084f6"
+    },
+    {
+      "rva": 3134814,
+      "bytes": "83fb187c8d41ffc64183fe18"
+    },
+    {
+      "rva": 3135159,
+      "bytes": "488b8f18030000488b0048894150488b47"
+    },
+    {
+      "rva": 2045025,
+      "bytes": "488d156856d200"
+    },
+    {
+      "rva": 2046022,
+      "bytes": "488d1513a6d300"
+    },
+    {
+      "rva": 2046063,
+      "bytes": "488d15faa5d300"
+    },
+    {
+      "rva": 2048347,
+      "bytes": "488d15369ed300"
+    },
+    {
+      "rva": 1817009,
+      "bytes": "488d1590d1d500eb16"
+    },
+    {
+      "rva": 1816438,
+      "bytes": "488d1503c0d500488bcbe86bcac1"
+    },
+    {
+      "rva": 3111745,
+      "bytes": "f20f590537d7e700"
+    },
+    {
+      "rva": 4015891,
+      "bytes": "488b8ea0050000e8b1cae3ff"
+    },
+    {
+      "rva": 2631470,
+      "bytes": "4183f8070f84d1010000440fb68fac0700004584c9740a4183f8060f85ac010000498bc0496bd078807c0a48000f859a010000807c0a51000f848f010000807c0a50000f84840100004183f8060f878a010000488d1578d8d7ff428b8c82302a28004803caffe1"
+    },
+    {
+      "rva": 989517,
+      "bytes": "488b0dfc453201488b99a8050000498b9680000000488b8998050000e872a7feff4c8bc08b5720488d4b48e8930d190084c0"
+    },
+    {
+      "rva": 2632041,
+      "bytes": "488bcfe8ef55e5ffeb980fb687f80b0000d0e82401eb8b"
+    },
+    {
+      "rva": 2632225,
+      "bytes": "410fb6c1e9e1feffff"
+    },
+    {
+      "rva": 2632240,
+      "bytes": "9527280021292800692928007329280080292800052a2800212a2800"
+    },
+    {
+      "rva": 2637562,
+      "bytes": "48634620486bd078498b85a80500008b940288000000488d8dc0000000e804dfdcff9041b801000000488d15ee87c800488d8dc0000000e8fae3dcff"
+    },
+    {
+      "rva": 15779608,
+      "bytes": "2f00"
+    }
+  ],
+  "native_management_checks": [
+    {
+      "rva": 1005344,
+      "bytes": "48895c24084889742410574883ec20488b711833db"
+    },
+    {
+      "rva": 1005406,
+      "bytes": "669081384a040000742b"
+    },
+    {
+      "rva": 1770400,
+      "bytes": "48895c2408574883ec20488b7918bad5010000488b"
+    },
+    {
+      "rva": 990288,
+      "bytes": "40534883ec40488bd94885d20f84f3000000488974"
+    },
+    {
+      "rva": 2136638,
+      "bytes": "498bcde8dabceeff4c8be8"
+    },
+    {
+      "rva": 2136164,
+      "bytes": "498bcee8346bfaff4c8bf8"
+    },
+    {
+      "rva": 2137238,
+      "bytes": "41b001498bd5498bcfe8ac7feeff"
+    },
+    {
+      "rva": 987434,
+      "bytes": "4c8977784d85f674"
+    },
+    {
+      "rva": 3103728,
+      "bytes": "48895c2408574883ec20488b01488bfa488b"
+    },
+    {
+      "rva": 3103782,
+      "bytes": "4b393cc14f8d14c175158d4affffc8498b0cc949ffc849890aff4b6c"
+    },
+    {
+      "rva": 3112384,
+      "bytes": "c6815801000001b001c3"
+    },
+    {
+      "rva": 2137446,
+      "bytes": "e885be0e00498b46384c89a0e8000000"
+    },
+    {
+      "rva": 2137936,
+      "bytes": "440f118280000000"
+    },
+    {
+      "rva": 2138278,
+      "bytes": "48c780e800000000000000"
+    },
+    {
+      "rva": 735056,
+      "bytes": "40534883ec408b055c77e5004c8d442420"
+    },
+    {
+      "rva": 734549,
+      "bytes": "488b4f40488b8700010000f20f108998000000f20f1081a0000000f20f5980d0000000"
+    },
+    {
+      "rva": 734608,
+      "bytes": "660f2f4c24407223660f2f4c2448771b660f2f4424507213660f2f442458770b488bd7498bce"
+    },
+    {
+      "rva": 3110544,
+      "bytes": "488b4138660f6e81f0000000f30fe6c0f20f108880000000"
+    },
+    {
+      "rva": 992208,
+      "bytes": "48895c2408574883ec20488b7918ba4b040000488b5f08"
+    },
+    {
+      "rva": 734538,
+      "bytes": "e881ee0300483978387466"
+    },
+    {
+      "rva": 3103488,
+      "bytes": "48895c24084889742410574883ec20488bf9488bf2488b4970"
+    },
+    {
+      "rva": 2138672,
+      "bytes": "40574883ec30488b0513bd2001488bf9488b9180000000"
+    },
+    {
+      "rva": 3139648,
+      "bytes": "40534883ec50488bd9488b8918030000"
+    },
+    {
+      "rva": 3103703,
+      "bytes": "4889bee8000000"
+    },
+    {
+      "rva": 2138901,
+      "bytes": "c6878800000000"
+    },
+    {
+      "rva": 2123527,
+      "bytes": "488bcee8213b0000"
+    },
+    {
+      "rva": 2138889,
+      "bytes": "488b8fe8000000488b5c2448c68788000000004885c97408488bd7e8c7b80e00"
+    },
+    {
+      "rva": 3140143,
+      "bytes": "488bd3c7405416000000488b4b18488b4908"
+    },
+    {
+      "rva": 2138700,
+      "bytes": "488b8898050000e8881eedff"
+    },
+    {
+      "rva": 3103696,
+      "bytes": "488934c8ff476c4889bee8000000"
+    },
+    {
+      "rva": 8086020,
+      "bytes": "488b15b5fac500018ab0000000"
+    },
+    {
+      "rva": 2042232,
+      "bytes": "e833a3ffff488b153c3322018b8ab00000003bc80f4cc18982b0000000"
+    },
+    {
+      "rva": 2018480,
+      "bytes": "48895c24104889742418574883ec70"
+    },
+    {
+      "rva": 2018982,
+      "bytes": "8d4664"
+    }
+  ],
+  "native_observation_checks": [
+    {
+      "rva": 709584,
+      "bytes": "488bc4555356574154415541564157"
+    },
+    {
+      "rva": 906454,
+      "bytes": "4c897424200f28de4c8bc3488bd0488bcfe8e4fefcff"
+    },
+    {
+      "rva": 2046149,
+      "bytes": "4d8bcc4d8b86480c0000488b96480c0000488b8998050000e85e9beeff"
+    },
+    {
+      "rva": 886768,
+      "bytes": "488bc4488958204c89401848895010"
+    },
+    {
+      "rva": 818584,
+      "bytes": "4d8bce4c8d450f488d4dd7e8480a0100"
+    },
+    {
+      "rva": 887168,
+      "bytes": "483bfb735f4c8bc58bd68bcfe89f5d8900"
+    },
+    {
+      "rva": 709695,
+      "bytes": "e83ceb0000"
+    },
+    {
+      "rva": 711924,
+      "bytes": "488d8f1008000041b804000000488d15583fe500e8d3"
+    },
+    {
+      "rva": 705584,
+      "bytes": "48895c24084889742410574883ec20"
+    },
+    {
+      "rva": 705767,
+      "bytes": "84c0480f44df8b038906"
+    },
+    {
+      "rva": 710794,
+      "bytes": "e8a1ebffff"
+    },
+    {
+      "rva": 710854,
+      "bytes": "e865ebffff"
+    },
+    {
+      "rva": 710914,
+      "bytes": "e829ebffff"
+    },
+    {
+      "rva": 710974,
+      "bytes": "e8edeaffff"
+    },
+    {
+      "rva": 711034,
+      "bytes": "e8b1eaffff"
+    },
+    {
+      "rva": 711094,
+      "bytes": "e875eaffff"
+    },
+    {
+      "rva": 711154,
+      "bytes": "e839eaffff"
+    },
+    {
+      "rva": 709248,
+      "bytes": "48896c2410488974241848897c2420"
+    },
+    {
+      "rva": 706624,
+      "bytes": "48895c240848896c24104889742418"
+    },
+    {
+      "rva": 711987,
+      "bytes": "e848f5ffff"
+    },
+    {
+      "rva": 712084,
+      "bytes": "e8e7f4ffff"
+    },
+    {
+      "rva": 712345,
+      "bytes": "e8a2e9ffff"
+    },
+    {
+      "rva": 338656,
+      "bytes": "48895c241048896c241856574157"
+    },
+    {
+      "rva": 7681680,
+      "bytes": "40535556415641574883ec60488bd9"
+    },
+    {
+      "rva": 715422,
+      "bytes": "488bcbe8ea4b6a00"
+    },
+    {
+      "rva": 713585,
+      "bytes": "8b4778898794000000"
+    },
+    {
+      "rva": 714464,
+      "bytes": "8b47788987d8040000"
+    },
+    {
+      "rva": 2048372,
+      "bytes": "e8577ffcff"
+    },
+    {
+      "rva": 2076064,
+      "bytes": "40534883ec20448b41044c8bca488b4108"
+    },
+    {
+      "rva": 2048286,
+      "bytes": "e87d6c0000"
+    },
+    {
+      "rva": 572336,
+      "bytes": "48895c2408488974241048897c2418"
+    },
+    {
+      "rva": 2048481,
+      "bytes": "e8ca79e9ff"
+    },
+    {
+      "rva": 2046449,
+      "bytes": "488b45d04533ff4885c0458bf77404448b700c"
+    },
+    {
+      "rva": 2047794,
+      "bytes": "bee7030000438d04263bc37e36418bc62bc34103c499f7bde02e0000418bcf2bc8458bc7418bd5e8925ae7ff8bf0418d0c063bcb7d058bf3412bf681fee703000075094533ed44896d8ceb034533ed"
+    },
+    {
+      "rva": 2048191,
+      "bytes": "8b5d8c4883fb01763c0f1f84000000000048ffcb8d4b01498bd6e822a777004c63c0493bd874"
+    },
+    {
+      "rva": 2048320,
+      "bytes": "488b4590498b0c06488b4908488b01488b9018010000ffd2"
+    },
+    {
+      "rva": 2048377,
+      "bytes": "84c0753c488b4590498b0c06c6411001"
+    },
+    {
+      "rva": 2041037,
+      "bytes": "488b15ec3722014883c248488bc8e880fd76004889442458"
+    },
+    {
+      "rva": 2046328,
+      "bytes": "4c8bbdd8020000488bb5d0020000"
+    },
+    {
+      "rva": 2046423,
+      "bytes": "4883c318493bde75e04883c638"
+    },
+    {
+      "rva": 2044622,
+      "bytes": "488d55d0488b8dd02e0000e85214ecff"
+    },
+    {
+      "rva": 739120,
+      "bytes": "48895c2408574883ec30488b4118488bfaba4a040000488b5808488bcbe8ae638d00488b432048c70700000000488b88a0440000488bc74885c97405ff0148890f48"
+    },
+    {
+      "rva": 2048477,
+      "bytes": "488d4d78"
+    }
+  ],
+  "native_save_checks": [
+    {
+      "rva": 2767104,
+      "bytes": "40554155488bec4883ec588b05b735c900"
+    },
+    {
+      "rva": 4015840,
+      "bytes": "48895c2418488974242055574156"
+    },
+    {
+      "rva": 2767559,
+      "bytes": "443870380f851a020000"
+    },
+    {
+      "rva": 2767720,
+      "bytes": "4c39b0c80000000f8576010000"
+    },
+    {
+      "rva": 2768102,
+      "bytes": "e8f5091300"
+    },
+    {
+      "rva": 4015906,
+      "bytes": "488b8e98050000e8228ed0ff"
+    }
+  ],
+  "native_rvas": {
+    "house_card_target": 1005344,
+    "house_card_drawer": 1770400,
+    "open_house_card": 990288,
+    "resource_manager_slot": 20983024,
+    "cat_stats": 812160,
+    "cat_is_kitten": 884576,
+    "cat_part_is_defect": 704256,
+    "cat_fur_is_defect": 704688,
+    "part_resource": 8230160,
+    "initial_active_pool": 8213056,
+    "gon_read_string": 9830832,
+    "narrow_string_destroy": 340368,
+    "is_unlock_available": 2350976,
+    "apply_room_effect": 1818448,
+    "sum_room_effect": 1818544,
+    "cat_has_class_active": 708112,
+    "cat_has_class_passive": 708752,
+    "refresh_room_effects": 3112400,
+    "refresh_population_comfort": 3111664,
+    "directional_compatibility": 882128,
+    "pair_kinship": 7918384,
+    "request_guarded_save": 2767104,
+    "save_director": 4015840,
+    "expedition_eligible": 735296,
+    "clean_poop": 3139648,
+    "house_cat_alive": 2135984,
+    "remove_cat": 2138672,
+    "detach_room_cat": 3103728,
+    "grid_detach_callback": 3112384,
+    "adventure_box_bounds": 735056,
+    "room_bounds": 3110544,
+    "cat_drag_controller": 992208,
+    "accept_room_cat": 3103488
+  },
+  "native_offsets": {
+    "drawer_card_target": 120,
+    "furniture_record": 792,
+    "furniture_collision_grid": 80,
+    "room_effects_vtable_slot": 280
+  },
+  "native_vtables": {
+    "HouseCatClickManager": 16000056,
+    "CatStatsDrawer": 15826592,
+    "HouseCat": 15920760,
+    "FurnitureGrid": 15919936,
+    "FurniturePiece": 15826824,
+    "ButchBox": 15919640,
+    "HousePipe": 15918872,
+    "AutoSaveOnQuitPreventer": 16006080,
+    "Tutorial": 16029472,
+    "InventoryScreen2": 16015104,
+    "Shop": 15948496,
+    "House": 15999592,
+    "TransitionScene": 18132344,
+    "PauseMenu": 15954480
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "asset_library_initialized": true,
+  "selection": {"all7": true, "simplify_breeding_types": true},
+  "protected_ids": [],
+  "profiles": [
+    {"id":"sparks","skills":["Sparks"]},
+    {"id":"barbed","passives":["Barbed"]},
+    {"id":"joint","skills":["Sparks"],"passives":["Barbed"]}
+  ]
+}

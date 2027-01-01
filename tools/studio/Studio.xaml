@@ -1,0 +1,306 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="AutoHouse · 猫舍管理" Width="1120" Height="770" MinWidth="900" MinHeight="620" WindowStartupLocation="CenterScreen"
+ FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="#211D1C" Background="#D2CCC0">
+ <Window.Resources><ResourceDictionary Source="HouseTheme.xaml"/></Window.Resources>
+ <DockPanel Background="#D2CCC0">
+  <Border DockPanel.Dock="Top" Background="{StaticResource Wood}" Padding="26,18">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Name="Collection" Content="★ 收藏"/>
+     <Button Name="Picker" Content="选猫与归来"/>
+     <Button Name="Preview" Content="预览分房"/><Button Name="Expedition" Content="出征候选群"/>
+     <Button Name="Save" Content="保存配置" FontWeight="Bold" Background="{StaticResource Gold}"/>
+    </StackPanel>
+    <StackPanel><StackPanel Orientation="Horizontal">
+     <Path Fill="{StaticResource Gold}" Margin="0,0,10,0" VerticalAlignment="Center"
+           Data="M0 6h6v7h-6Z M8 0h6v7h-6Z M16 0h6v7h-6Z M24 6h6v7h-6Z M7 14h4v-3h8v3h4v8h-16Z"/>
+     <TextBlock Text="猫舍管理   ·   AutoHouse" FontSize="21" FontWeight="Bold" Foreground="White"/></StackPanel>
+     <TextBlock Name="Identity" FontSize="13" TextWrapping="Wrap" Foreground="#FAD071" Margin="0,5,0,0"/></StackPanel>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="#E7E3D8" Padding="24,10">
+   <TextBlock Name="Status" TextWrapping="Wrap" Text="本地预览，不修改游戏。"/>
+  </Border>
+  <TabControl Name="Tabs" Margin="20" BorderBrush="#211D1C" Background="{StaticResource Paper}" Padding="18">
+   <TabItem Header="概览">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Name="Summary" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,16"/>
+      <Border Background="#D8D1C3" Padding="16"><TextBlock Name="Limits" TextWrapping="Wrap" LineHeight="26"/></Border>
+      <TextBlock Style="{StaticResource Heading}" Text="房间实测"/>
+      <ListBox Name="Observed" MinHeight="120" MaxHeight="175"/>
+      <TextBlock Style="{StaticResource Heading}" Text="单猫保护"/>
+      <TextBlock Text="受保护的猫不会列入出征推荐或自动处置候选。保存配置后生效。" Margin="0,0,0,6"/>
+     <WrapPanel><ComboBox Name="LockCat" Width="310" DisplayMemberPath="ProtectionLabel"/><StackPanel Orientation="Horizontal"><Button Name="ToggleLock" Content="添加保护"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="添加保护的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="为左侧所选猫添加或取消手动保护。保护后会从出征推荐和自动处置候选中排除。保存配置后才会用于后续规划。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel></WrapPanel>
+     <TextBlock Name="Locks" TextWrapping="Wrap"/>
+      <TextBlock Style="{StaticResource Heading}" Text="跨日育种任务"/>
+      <TextBlock Name="TaskSummary" TextWrapping="Wrap" LineHeight="24"/>
+      <TextBlock Name="SelectionSummary" TextWrapping="Wrap" LineHeight="24" Margin="0,8,0,0" Visibility="Collapsed"/>
+      <TextBlock Style="{StaticResource Heading}" Text="版本与存档"/>
+      <TextBlock Name="Version" TextWrapping="Wrap" LineHeight="25"/>
+      <TextBlock TextWrapping="Wrap" Foreground="#915720" Margin="0,10"
+       Text="1.2 存档转换不可逆。升级前退出游戏并备份存档，按清单恢复旧开发部署。恢复程序文件不会回退存档。"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+   <TabItem Header="育种目标">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <DockPanel Margin="0,0,20,0">
+      <StackPanel DockPanel.Dock="Top">
+       <TextBlock Style="{StaticResource Heading}" Text="保种方案"/>
+       <TextBox Name="GoalName" ToolTip="输入新方案名称"/>
+       <WrapPanel><Button Name="AddGoal" Content="新增方案"/><Button Name="RemoveGoal" Content="删除所选"/></WrapPanel>
+       <ComboBox Name="Cats" DisplayMemberPath="Label" IsTextSearchEnabled="True"/>
+       <Button Name="ImportCat" Content="从所选猫导入变异与基础技能"/>
+      <Button Name="ImportDraft" Content="导入游戏内所选性状"/>
+      </StackPanel>
+      <ListBox Name="Goals" Margin="0,12,0,0"/>
+     </DockPanel>
+     <DockPanel Grid.Column="1">
+      <StackPanel DockPanel.Dock="Top">
+       <TextBlock Style="{StaticResource Heading}" Text="保留配额"/>
+       <WrapPanel Name="Quotas" VerticalAlignment="Center"/>
+       <TextBlock Style="{StaticResource Heading}" Text="已选性状"/>
+       <TextBlock Text="Ctrl 点选多项，Shift 连选。同部位任选其一，技能需同时具备。" TextWrapping="Wrap" Margin="0,0,0,8"/>
+      </StackPanel>
+      <Button DockPanel.Dock="Bottom" Name="RemoveTrait" Content="移除所选性状" HorizontalAlignment="Left"/>
+      <TextBlock DockPanel.Dock="Bottom" Name="TraitDetail" TextWrapping="Wrap" Margin="0,6" MaxHeight="100"/>
+      <ListBox Name="Traits" SelectionMode="Extended" DisplayMemberPath="Label"/>
+     </DockPanel>
+    </Grid>
+   </TabItem>
+   <TabItem Header="变异与技能库">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <TextBlock Name="Editing" Style="{StaticResource Heading}"/>
+      <DockPanel><ComboBox DockPanel.Dock="Left" Name="Category" Width="160"/><TextBlock DockPanel.Dock="Right" Name="Matches" VerticalAlignment="Center" Foreground="#564A41"/>
+       <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Text="搜索名称、效果或 ID  "/><TextBox Name="Search"/></DockPanel>
+     </StackPanel>
+     <StackPanel DockPanel.Dock="Bottom">
+      <ScrollViewer MaxHeight="90" Margin="0,8" VerticalScrollBarVisibility="Auto"><TextBlock Name="Description" TextWrapping="Wrap" LineHeight="22"/></ScrollViewer>
+      <TextBlock Text="仅列在舍变异与基础技能　·　Ctrl 多选　Shift 连选"/>
+      <WrapPanel><Button Name="AddTrait" Content="加入当前方案" Background="{StaticResource Gold}"/><Button Name="KeepTrait" Content="加入全局保护库"/><Button Name="ShowAssets" Content="查看全局保护库"/></WrapPanel>
+     </StackPanel>
+     <ListBox Name="Library" SelectionMode="Extended" DisplayMemberPath="Label"/>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="房间与家具">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="房间规则"/>
+     <TextBlock TextWrapping="Wrap" Text="容量是规划预算。安全房可接收受保护个体。手动房不参与调整，限额豁免由游戏实测决定。"/>
+     <StackPanel Name="RoomRows" Margin="0,14"/>
+     <StackPanel Name="DeveloperTools">
+     <TextBlock Style="{StaticResource Heading}" Text="变异探索与保种"/>
+     <TextBlock TextWrapping="Wrap" Text="先撤出伤猫、幼猫和新供体。预览会在当前工作区记录部位变化，不会移动或送走猫。首次运行建立基线。"/>
+     <WrapPanel>
+      <ComboBox Name="EvoMode" Width="155"><ComboBoxItem Content="探索新变异"/><ComboBoxItem Content="定向补缺"/><ComboBoxItem Content="只撤出"/><ComboBoxItem Content="只观察"/></ComboBox>
+      <CheckBox Name="EvoEnabled" Content="导出每日发现保护（默认关闭）"/>
+      <Button Name="EvoPreview" Content="预览探索与转出"/>
+     </WrapPanel>
+     <WrapPanel Name="EvoOptions"/>
+     <WrapPanel>
+      <ComboBox Name="EvoHolds" Width="300" DisplayMemberPath="Label"/>
+      <Button Name="EvoRetain" Content="继续保留"/>
+      <Button Name="EvoRelease" Content="解除本次暂留…"/>
+      <Button Name="EvoTarget" Content="加入保护库"/>
+     </WrapPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="家具联合预览"/>
+     <WrapPanel Name="FurnitureOptions"/>
+     <CheckBox Name="Adapt" Content="有供体的房间按实测舒适度调整舒适与刺激权重"/>
+     <Button Name="Furniture" Content="运行家具联合预览" HorizontalAlignment="Left"/>
+     </StackPanel>
+    </StackPanel></ScrollViewer>
+   </TabItem>
+   <TabItem Header="管理偏好">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="选育规则"/>
+     <WrapPanel><StackPanel Orientation="Horizontal"><CheckBox Name="All7" Content="选育自然全七"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="选育自然全七的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="把七项基础属性全为 7 作为选育目标。装备加成不计入，也不会改变出生时的遗传规则。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Special" Content="保留特殊繁殖类型"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="保留特殊繁殖类型的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="开启后，选育时会考虑特殊繁殖类型。关闭后优先普通异性配对，已有保护仍生效。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Initialized" Content="已检查并初始化保护库"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="已检查并初始化保护库的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="确认你已经检查过想保留的变异、技能和猫。勾选后允许使用这份清单筛选候选，不会自动添加保护项。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel></WrapPanel>
+     <WrapPanel><StackPanel Orientation="Horizontal"><CheckBox Name="ProtectSeven" Content="全七组合保护（最多两对）"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="全七组合保护（最多两对）的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="需开启自然全七。最多保留两对属性互补的猫，避免在出征或筛选时拆散有用的组合。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="PlanSeven" Content="多代属性合并规划"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="多代属性合并规划的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="需开启自然全七。评估几代后合并父母优势属性的机会，安排配对时也考虑有潜力的中间代。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="WashSeven" Content="全七后低亲缘扩繁（需前两项）"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="全七后低亲缘扩繁（需前两项）的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="需开启自然全七、组合保护和多代规划。出现全七猫后优先选择亲缘较远的组合，凑齐四只全七猫可能更慢。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel></WrapPanel>
+     <CheckBox Name="DualSeven" Content="双血系协同育种（需低亲缘扩繁）" ToolTip="同时规划两条血系，估算后代间亲缘，另为成队保留最多四只健康全七。可能减少可供出征的候选。"/>
+     <TextBlock TextWrapping="Wrap" Text="仅在选育自然全七时生效。前两项可独立使用。低亲缘扩繁可能延后四猫成队，不改变遗传概率。"/>
+     <TextBlock Style="{StaticResource Heading}" Text="出征偏好"/>
+     <StackPanel Orientation="Horizontal"><CheckBox Name="RequireAll7" Content="仅展示基础全七"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="仅展示基础全七的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="出征列表只显示七项基础属性都是 7 的猫。关闭后，其他符合出征条件的猫也能入选。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Strict" Content="排除有障碍的猫"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="排除有障碍的猫的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="筛掉带有障碍的出征候选。关闭后仍会检查伤势、出生缺陷和原生出征资格。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="每日清理与出生增强"/>
+     <WrapPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Dead" Content="清理死猫"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="清理死猫的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="在启用每日清理后处理遗体，收藏保护仍有效。保存配置不会立即清理。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Poop" Content="清理粪便"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="清理粪便的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="将房间内的粪便列入每日清理。需要另外启用游戏内管理。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel></WrapPanel>
+     <WrapPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Higher" Content="优先较高属性"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="优先较高属性的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="出生增强。启用后，幼猫的每项基础属性都优先继承双亲中较高的值。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Mutation" Content="保护目标变异"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="保护目标变异的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="出生增强。父母携带目标变异时，尽量保留对应部位。不会凭空生成新变异。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel><StackPanel Orientation="Horizontal"><CheckBox Name="Skill" Content="优先目标技能"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="优先目标技能的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="出生增强。优先从父母可遗传的技能中选择目标基础技能，无法指定父母都没有的技能。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel></WrapPanel>
+     <Expander Header="高级处置偏好" Margin="0,14"><StackPanel>
+      <StackPanel Orientation="Horizontal"><CheckBox Name="DiscardSpecial" Content="简化模式下允许处置无保留价值的特殊类型"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="简化模式下允许处置无保留价值的特殊类型的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="仅在简化繁殖模式下，把没有保留价值的特殊类型列为处置候选。仍会核对保护清单。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel>
+      <StackPanel Orientation="Horizontal"><CheckBox Name="DiscardOther" Content="允许处置普通冗余猫"/>
+       <Border Style="{StaticResource TraitHelp}" AutomationProperties.Name="允许处置普通冗余猫的说明">
+        <Border.ToolTip><ToolTip><TextBlock MaxWidth="284" TextWrapping="Wrap" Text="允许将超过保留需要的普通猫列为处置候选。勾选本身不会送走猫。"/></ToolTip></Border.ToolTip>
+        <TextBlock Text="?" FontSize="13" FontWeight="Bold" Foreground="#FFF3D7" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border></StackPanel>
+     </StackPanel></Expander>
+     <TextBlock TextWrapping="Wrap" Foreground="#915720" Text="保存仅生成本地配置。不会启用自动处置、移动、接收或部署增强。预览与实际运行须使用一致的版本与增强设置。"/>
+    </StackPanel></ScrollViewer>
+   </TabItem>
+   <TabItem Name="PreviewTab" Header="预览结果">
+    <DockPanel>
+     <ScrollViewer DockPanel.Dock="Top" VerticalScrollBarVisibility="Auto" MaxHeight="192">
+      <StackPanel>
+       <WrapPanel><Button Name="Simulate" Content="模拟种群变化"/><Button Name="Propose" Content="推演回交路线"/><Button Name="Register" Content="导出所选任务" IsEnabled="False"/><Button Name="Folder" Content="打开本次报告目录"/></WrapPanel>
+       <WrapPanel>
+        <Button Name="Forecast" Content="预测下一夜" Background="{StaticResource Gold}"/>
+        <TextBlock Text="每种布局模拟次数" VerticalAlignment="Center"/>
+        <TextBox Name="ForecastSamples" Width="75" Margin="10,4" Text="256"/>
+        <TextBlock Text="随机种子" VerticalAlignment="Center"/>
+        <TextBox Name="ForecastSeed" Width="105" Margin="10,4" Text="42"/>
+        <TextBlock VerticalAlignment="Center" Foreground="#564A41" Text="更换种子复测，比较两次推荐的移房名单。"/>
+       </WrapPanel>
+       <WrapPanel>
+        <TextBlock Text="种群策略" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox Name="PopulationStrategy" Width="165" DisplayMemberPath="Label" SelectedValuePath="Id"
+                  ToolTip="只应用于种群模拟。家具复核和实机分房使用各自的配置。"/>
+        <TextBlock Text="首日模拟接收野猫上限" VerticalAlignment="Center"/>
+        <TextBox Name="VisitorLimit" Width="52" Margin="10,4" Text="0"/>
+        <TextBlock VerticalAlignment="Center" Foreground="#564A41" Text="0 关闭。仅使用当前访客。" Margin="0,0,16,0"/>
+        <CheckBox Name="Purity" Content="对照技能纯化" ToolTip="用相同种子额外模拟一组，优先安排目标技能占比较高的亲本。仅影响离线排序。"/>
+       </WrapPanel>
+       <DockPanel Name="JointPanel" Visibility="Collapsed">
+        <Button DockPanel.Dock="Left" Name="JointSelect" Content="选中建议组合"/>
+        <TextBlock Name="JointNotice" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#915720"/>
+       </DockPanel>
+       <ListBox Name="Routes" DisplayMemberPath="Label" SelectionMode="Multiple" Visibility="Collapsed" MaxHeight="165" Margin="0,4,0,8"/>
+       <Expander Name="Excluded" Header="查看未入选原因" Visibility="Collapsed" Margin="0,4,0,8">
+        <StackPanel>
+         <WrapPanel>
+          <TextBlock VerticalAlignment="Center" Text="搜索猫名、编号、房间或原因    "/>
+          <TextBox Name="ExcludedSearch" Width="240"/>
+          <TextBlock Name="ExcludedCount" Foreground="#564A41" VerticalAlignment="Center"/>
+         </WrapPanel>
+         <TextBox Name="ExcludedList" IsReadOnly="True" TextWrapping="Wrap" Height="150" VerticalScrollBarVisibility="Auto"/>
+        </StackPanel>
+       </Expander>
+       <Expander Name="Trips" Header="模拟出征与回归" Visibility="Collapsed" Margin="0,4,0,8">
+        <StackPanel>
+         <TextBlock TextWrapping="Wrap" Text="多选本次候选猫，再添加行程。仅用于种群模拟，按平安返回、外出期间不耗猫舍食物且暂停衰老计算。"/>
+         <ListBox Name="Travelers" DisplayMemberPath="Label" SelectionMode="Multiple" MaxHeight="125" Margin="0,6"/>
+         <WrapPanel VerticalAlignment="Center">
+          <TextBlock VerticalAlignment="Center" Text="从第几夜开始  "/>
+          <TextBox Name="StartNight" Width="55" Text="1"/>
+          <TextBlock VerticalAlignment="Center" Text="离家夜数  "/>
+          <TextBox Name="AwayNights" Width="55" Text="3"/>
+          <Button Name="Schedule" Content="添加行程"/>
+          <Button Name="ClearTrips" Content="清空行程"/>
+         </WrapPanel>
+         <TextBlock Name="TripSummary" TextWrapping="Wrap" Margin="0,4,0,6"/>
+        </StackPanel>
+       </Expander>
+      </StackPanel>
+     </ScrollViewer>
+     <TextBox Name="Result" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" FontSize="15" Text="请选择分房、家具、出征或种群预览。"/>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="版本复核" Name="ReviewTab">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <WrapPanel>
+       <Button Name="CompareCatalog" Content="与旧目录对照"/>
+       <Button Name="CompareSettings" Content="核对旧版设置和目录"/>
+       <Button Name="Promote" Content="备份并采用已复核设置" Visibility="Collapsed"/>
+       <CheckBox Name="TargetsOnly" Content="只看我的目标"/>
+       <CheckBox Name="Formatting" Content="显示排版变化"/>
+      </WrapPanel>
+      <TextBlock Name="ReviewSummary" TextWrapping="Wrap" Margin="0,8" Text="可对照历史 catalog.json。旧设置仅用于识别关联目标，不会导入。"/>
+      <TextBox Name="ReviewSearch" ToolTip="搜索 ID、中文名、类型或方案名称"/>
+     </StackPanel>
+     <TextBlock DockPanel.Dock="Bottom" Foreground="#915720" Margin="0,10" TextWrapping="Wrap"
+      Text="定义变化可能包括条目顺序、图形和表达式。请结合官方效果复核。未变仅指所比较的目录字段一致。"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+      <ListBox Name="ReviewList" DisplayMemberPath="Label" Margin="0,0,12,0"/>
+      <TextBox Grid.Column="1" Name="ReviewDetail" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+     </Grid>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="逐只复核" Name="DispositionTab">
+    <DockPanel>
+     <WrapPanel DockPanel.Dock="Top">
+      <Button Name="Assess" Content="按当前设置评估" Background="{StaticResource Gold}"/>
+      <TextBox Name="FindResident" Width="180" ToolTip="搜索名字、ID、房间或原因"/>
+      <CheckBox Name="OnlyEligible" Content="只看待复核"/>
+      <TextBlock Name="DecisionCount" VerticalAlignment="Center"/>
+     </WrapPanel>
+     <TextBlock Name="DecisionStatus" DockPanel.Dock="Bottom" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="#855013"/>
+     <Grid Margin="0,12,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="9*"/><ColumnDefinition Width="11*"/></Grid.ColumnDefinitions>
+      <ListBox Name="Residents" DisplayMemberPath="Label" SelectionMode="Single" Margin="0,0,18,0"/>
+      <DockPanel Grid.Column="1">
+       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="单猫复核"/>
+       <WrapPanel DockPanel.Dock="Bottom">
+        <Button Name="CheckResident" Content="请求游戏预览" IsEnabled="False"/>
+        <Button Name="RemoveResident" Content="确认丢弃这只猫…" IsEnabled="False">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+          <Style.Triggers><Trigger Property="IsEnabled" Value="True"><Setter Property="Foreground" Value="#942F18"/></Trigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
+       </WrapPanel>
+       <TextBox Name="Decision" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" FontSize="15" Text="评估将列出存活住户、房间、技能及保留原因。不会丢弃任何猫。"/>
+      </DockPanel>
+     </Grid>
+    </DockPanel>
+   </TabItem>
+  </TabControl>
+ </DockPanel>
+</Window>

@@ -1,0 +1,11 @@
+{
+  "trials": 8, "seed": 1912, "workers": 4, "days": 60,
+  "strategy": "staged", "replan_after_first": true,
+  "maturity_days": 2, "senior_age": 15, "senior_daily_mortality": 0.04,
+  "daily_food": 500, "daily_moves": 5, "cooldown_days": 3,
+  "max_route_kinship": 0.35, "move_cost": 0.01,
+  "control": {
+    "max_residents": 180, "daily_discards": 4, "food_reserve": 100,
+    "discard_cost": 0.02, "forecast_nights": 3
+  }
+}

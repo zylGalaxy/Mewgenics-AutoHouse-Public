@@ -1,0 +1,14 @@
+{
+  "asset_library_initialized": false,
+  "selection": {
+    "all7": false,
+    "simplify_breeding_types": true,
+    "discard_nonstandard_breeding": true,
+    "discard_redundant_live": false
+  },
+  "protected_ids": [],
+  "valuable_parts": {},
+  "valuable_skills": [],
+  "valuable_passives": [],
+  "profiles": []
+}

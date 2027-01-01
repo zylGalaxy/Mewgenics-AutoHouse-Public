@@ -1,0 +1,50 @@
+{
+  "game_build_id": "27136843",
+  "status": "beta_native_pair_inputs_verified_candidate_selection_observed_generation_uncalibrated",
+  "birth_reset_probability": 0.2,
+  "parent_a_probability": 0.5,
+  "reset_pools": {},
+  "part_selection_weights": {},
+  "enhancements": {
+    "prefer_higher_stats": false,
+    "protect_parental_target_mutations": false,
+    "prefer_target_skills": false
+  },
+  "executable_sha256": "64579ad5c1c8759867edeff7bbfc7b482245db71260917c05c938e88fe3cc8b0",
+  "sex_codes": {
+    "0": "male",
+    "1": "female",
+    "2": "neutral"
+  },
+  "skills": {
+    "active_base": [
+      0.2,
+      0.02
+    ],
+    "active_slope": [
+      0.025,
+      0.005
+    ],
+    "passive_base": 0.05,
+    "passive_slope": 0.01,
+    "active_capacity": 4,
+    "passive_capacity": 2
+  },
+  "disorders": {
+    "parent_attempt": 0.15,
+    "new_floor": 0.02,
+    "coi_slope": 0.4,
+    "offset": -0.06
+  },
+  "stat_delta_pool": {
+    "0": 1.0
+  },
+  "verification": {
+    "sex_codes": "AF2D3..AF354 explicit native strings; 3122 female UI cross-check",
+    "candidate_selection": "1FC2A0/1FC400,1F37B8..1F383C; 545->546 ordinary-room sample of 32 and actual retained IDs agree; mixed exemption remains pending",
+    "orientation_labels": "E8ED8/E8EFC native UI: straight below 0.1, gay above 0.9, otherwise bi; attraction still uses continuous sexuality and presentation sex",
+    "directional_compatibility": "native D7600 matrix and aversion probes independently verified in local/live-validation/20261206-beta-inputs; room and population adjustment remain separate",
+    "native_kinship": "78A550 recurrence, 15170 cached values and 3213 node coefficients independently agree; native absent-ancestor fallback is not biological founder evidence",
+    "inheritance": "initial conditional model only; beta generation and night competition calibration pending"
+  }
+}
