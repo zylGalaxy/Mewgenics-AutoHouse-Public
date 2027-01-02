@@ -202,4 +202,3 @@ def execute(folder,s,actions,context,record):
                 if time.monotonic()>deadline:raise TimeoutError("等待房间稳定超时，已停止")
                 time.sleep(.15)
     return log
-

@@ -25,4 +25,3 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
     CloseHandle(pi.hProcess);
     return 0;
 }
-

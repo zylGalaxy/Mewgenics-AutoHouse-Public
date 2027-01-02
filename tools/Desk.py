@@ -346,6 +346,12 @@ class Desk:
                 if actions:
                     self.commit(result["ticket"])
                     self.refresh()
+                    if mode=="clean" and "plan" in self.auto:
+                        deadline=time.monotonic()+8
+                        while storage.read(self.a.snapshot.parent/"live-house-heartbeat.json")["state_version"]!=self.s["state_version"]:
+                            if time.monotonic()>deadline:raise TimeoutError("清理后未稳定，已停止分房")
+                            time.sleep(.15)
+                        self.verify_live()
             storage.publish(path,dict(status="verified",day=self.s["day"]))
             self.auto_status=f'第 {self.s["day"]} 天自动操作已核对'
         except Exception as exc:
@@ -400,10 +406,10 @@ class Desk:
             if mode=="furniture":
                 winner=result["selected"]
                 answer={k:result.get(k) for k in ("impact","selected","preview","attribute_comparison","donor_bottlenecks")}
-                answer["max_changes"]=options["max_changes"]
+                answer["max_changes"]=1 if options["scope"]=="single" else options["max_changes"]
                 answer["rooms"]=result["candidates"][winner]["furniture"]["rooms"]
                 answer["before"]=result["candidates"]["original"]["furniture"]["rooms"]
-                if result["sequence_checks"][winner]["passed"] and not result["preview"]["cat_moves_after_reobserve"]:
+                if result["sequence_checks"][result["candidates"][winner]["furniture_strategy"]]["passed"] and not result["preview"]["cat_moves_after_reobserve"]:
                     answer.update(self.offer(player.furniture_steps(self.s,result["preview"])))
                 return answer
             if mode=="plan":

@@ -149,6 +149,7 @@ def show():
         def daily():
             while state.server is server:
                 time.sleep(3)
+                if state.server is not server:return
                 if not desk.lock.acquire(blocking=False):continue
                 try:
                     if desk.ticket and time.monotonic()>desk.ticket[2]:desk.ticket=None
@@ -183,7 +184,11 @@ def show():
             position(bar,-1,box.right-108,box.top+135,94,230,0x50)
         else:display(bar,0)
         heart=state.server.desk.a.snapshot.parent/"live-house-heartbeat.json"
-        if not heart.exists() or time.time()-heart.stat().st_mtime>35:
+        try:
+            expired=time.time()-heart.stat().st_mtime>35 or read(heart)["session_id"]!=state.server.desk.s["source"]["session_id"]
+        except (OSError,ValueError,KeyError):return
+        if expired:
+            display(bar,0)
             old,state.server=state.server,None
             old.shutdown()
             old.server_close()
@@ -294,4 +299,3 @@ if __name__=="__main__":
     except Exception:
         (DATA/"launcher-error.log").write_text(traceback.format_exc(),encoding="utf8")
         message("启动失败，请查看 "+str(DATA/"launcher-error.log"),True)
-
