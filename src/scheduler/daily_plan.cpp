@@ -373,6 +373,15 @@ json select_stray_adoptions(const json& snapshot,const House& house,const Policy
             return std::tuple{-missing,-int(candidate.mates),-int(candidate.unrelated),duplicates,candidate.cat->id};
         };
         auto pick=std::ranges::min_element(options,{},rank);
+        if(policy.lineage_target>0&&!pick->protected_asset&&has_seven_founder(house)){
+            const int incoming=int(actions.size())+1;
+            if(settings.residents<0||settings.demand<0||settings.stock<0||
+               settings.residents+incoming>policy.lineage_target+5||
+               settings.stock<settings.demand+incoming){
+                options.erase(pick);
+                continue;
+            }
+        }
         std::string dest;
         for(const auto& room:settings.rooms)if(safe.contains(room.id)&&population[room.id]<room.capacity){
             if(room.id==pick->outcross){dest=room.id;break;}

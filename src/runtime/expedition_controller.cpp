@@ -86,7 +86,8 @@ void PoolController::publish(std::string phase,const std::string& error) {
     hide_after=GetTickCount64()+((phase=="returned"||phase=="stopped")?6500:30000);
 }
 void PoolController::tick(std::uintptr_t base,std::uintptr_t house,const Catalog& catalog,
-        const std::function<json()>& capture,const std::function<void()>& mark_write,json& verified_readback) {
+        const std::function<json()>& capture,const std::function<void()>& mark_write,json& verified_readback,
+        const std::function<json(const std::string&,bool)>& transfer_view) {
     const bool focus=foreground();
     const bool request_preview=down(VK_F6),stage=!preview_only&&down(VK_F7),finish=!preview_only&&down(VK_F9);
     const bool hot=focus&&down(VK_CONTROL)&&(int(request_preview)+stage+finish==1);
@@ -109,7 +110,7 @@ void PoolController::tick(std::uintptr_t base,std::uintptr_t house,const Catalog
         bool from_window=false,boxing=false;
         json reviewed;
         if(!preview_only && focus && !hot && !down(VK_LBUTTON) && !down(VK_RBUTTON) && !down(VK_MBUTTON) && clock>=next_poll){
-            next_poll=clock+(strip?24:200);
+            next_poll=clock+(strip?12:200);
             const auto pending=output.parent_path()/L"expedition-request.json";
             const auto processing=output.parent_path()/L"expedition-processing.json";
             std::error_code ec;
@@ -150,10 +151,17 @@ void PoolController::tick(std::uintptr_t base,std::uintptr_t house,const Catalog
                         if(!running.empty()||!awaiting.empty()||baseline.is_null())
                             throw std::runtime_error("Pending selection");
                         const bool take_back=request.at("op")=="unpick";
-                        reviewed=capture();
+                        reviewed=transfer_view(request.at("cat_id").get<std::string>(),false);
                         const auto& actual=reviewed;
-                        if(journal.is_null()&&!same_gameplay_observation(baseline,actual))
-                            throw std::runtime_error("Refresh candidate list");
+                        if(journal.is_null()){
+                            if(actual.at("state_version")!=baseline.at("state_version")||
+                               actual.at("day")!=baseline.at("day")||actual.at("cats").size()!=baseline.at("cats").size())
+                                throw std::runtime_error("Refresh candidate list");
+                            for(size_t i=0;i<actual.at("cats").size();++i)
+                                for(auto field:{"id","native_id64","room_id","location_kind","in_adventure_box"})
+                                    if(actual.at("cats")[i].at(field)!=baseline.at("cats")[i].at(field))
+                                        throw std::runtime_error("Changed candidate positions");
+                        }
                         auto prepared=journal;
                         if(!take_back){
                             // Only a row from the original reviewed pool can be appended.
@@ -205,8 +213,10 @@ void PoolController::tick(std::uintptr_t base,std::uintptr_t house,const Catalog
             return;
         }
         // Reuse the click observation only within this same tick. Readback always captures anew.
-        auto actual=reviewed.is_null()?capture():std::move(reviewed);
-        if(actual.at("save_id")!=test_food_save||actual.at("complete")!=true||actual.at("house_scene_ready")!=true)
+        const bool individual=strip&&!awaiting.empty()&&journal.contains("target")&&
+            (running=="boxing"||running=="recalling");
+        auto actual=!reviewed.is_null()?std::move(reviewed):individual?transfer_view(awaiting,true):capture();
+        if(actual.at("save_id")!=test_food_save||(!actual.value("transfer_projection",false)&&actual.at("complete")!=true)||actual.at("house_scene_ready")!=true)
             throw std::runtime_error("Need current third-slot House");
         const auto blocker=native_save_blocker(actual.at("save_on_quit_observation"));
         if(!blocker.empty())throw std::runtime_error(blocker);
@@ -316,7 +326,7 @@ void PoolController::tick(std::uintptr_t base,std::uintptr_t house,const Catalog
                 }
                 throw;
             }
-            next_step=GetTickCount64()+(strip&&direct?85:200);
+            next_step=GetTickCount64()+(strip&&direct?16:200);
             return;
         }
         running.clear();status["pending"]=nullptr;
@@ -329,9 +339,7 @@ void PoolController::tick(std::uintptr_t base,std::uintptr_t house,const Catalog
                 entered.erase(std::remove(entered.begin(),entered.end(),id),entered.end());
                 journal["recalled"]=json::array();
             }
-            // The fresh post-transfer observation is also the snapshot for this tick.
-            // Never reuse the pre-transfer observation for publication.
-            verified_readback=std::move(actual);
+            if(!actual.value("transfer_projection",false))verified_readback=std::move(actual);
             journal.erase("target");
             journal["phase"]="choosing";
             publish("choosing");

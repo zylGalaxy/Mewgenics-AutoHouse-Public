@@ -97,7 +97,7 @@ class PlanningTests(unittest.TestCase):
         self.save_inputs()
         self.assertEqual(self.run_cli()["status"], "infeasible")
 
-    def test_cleanup_excludes_manual_rooms_and_protected_dead_cats(self):
+    def test_whole_house_cleanup_includes_manual_rooms_but_preserves_protected_dead_cats(self):
         self.planner["rooms"][0]["role"] = "manual"
         self.planner["safe_ids"] = ["c"]
         self.planner["task_ids"] = ["d"]
@@ -107,7 +107,8 @@ class PlanningTests(unittest.TestCase):
             dict(instance_id=i, type_id="poop", room_id=i, locked=False) for i in ("A", "B")]
         self.save_inputs()
         actions = self.run_cli("--cleanup-poop")["cleanup_preview"]["actions"]
-        self.assertEqual([(a["kind"], a["subject_id"]) for a in actions], [("CleanPoop", "B")])
+        self.assertCountEqual([(a["kind"], a["subject_id"]) for a in actions], [
+            ("TrashDeadCat", "a"), ("TrashDeadCat", "b"), ("CleanPoop", "A"), ("CleanPoop", "B")])
 
     def test_unknown_sex_does_not_gain_forecast_pairs(self):
         for cat in self.snapshot["cats"]:

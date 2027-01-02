@@ -46,22 +46,23 @@ json capabilities(Edition e){
             {"evidence",evidence}};
     };
     for(auto key:{"inheritance","donors","population","npc_review","room_risk","action_review"})
-        add(key,"read","not published");
+        add(key,"read","docs/P0_OFFLINE.md");
 #ifdef AUTOHOUSE_QA_RUNTIME
-    add("reviewed_batch",e==Edition::developer?"execute":"off","not published");
+    add("reviewed_batch",e==Edition::developer?"execute":"off","docs/ROADMAP_GAPS.md");
 #else
-    add("reviewed_batch","off","not published");
+    add("reviewed_batch","off","docs/ROADMAP_GAPS.md");
 #endif
     list["reviewed_batch"]["save"]="autohouseqa03.sav";
     list["reviewed_batch"]["depends"].push_back("explicit_batch_opt_in");
-    add("donate","off","not published");
-    add("population_execution","off","not published");
-    add("management","execute","not published",true);
-    add("expedition_probe","read","not published",true);
-    add("box_transfer","execute","not published",true);
-    add("test_food_refill","execute","not published",true);
-    add("night_sampling","read","not published",true);
-    add("simulated_return","off","not published",true);
+    add("donate","off","docs/FEATURE_ROADMAP.md#npc");
+    add("population_execution","off","docs/P0_OFFLINE.md");
+    add("management","execute","docs/PLAYER.md",e==Edition::developer);
+    if(e==Edition::user)list["management"]["depends"].push_back("matching_player_preview");
+    add("expedition_probe","read","docs/M6_9_P1.md",true);
+    add("box_transfer","execute","docs/M6_9_P2.md",true);
+    add("test_food_refill","execute","docs/LIVE_27561992.md",true);
+    add("night_sampling","read","docs/LIVE_27561992.md",true);
+    add("simulated_return","off","docs/FEATURE_ROADMAP.md",true);
     return {{"schema",1},{"edition",label(e)},{"features",list}};
 }
 bool permits(Edition e,std::string_view name,std::string_view build,std::string_view save,std::string_view scene,bool write){

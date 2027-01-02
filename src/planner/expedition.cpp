@@ -165,14 +165,16 @@ json expedition_preview(const json& snapshot,const Policy& policy,const PlannerS
             row["donor_inventory"]=inventory;
     }
     auto blocked=assets.at("protected_cats");
+    IDs roster;
     if(policy.protect_all7_routes)
-        for(const auto& id:seven_reserve(house,snapshot,policy.outcross_all7,policy.dual_all7))blocked[id].push_back("all7_bridge");
+        for(const auto& id:seven_stock(house,snapshot,policy,roster))
+            blocked[id].push_back(roster.contains(id)?"all7_squad":"all7_bridge");
     json counts={{"eligible",0},{"all7",0},{"healthy",0},{"strict",0}};
     json pool=json::array(),fallback=json::array();
     const auto free_slots=options.value("strip_free_slots",0u);
     if(free_slots>4)throw std::runtime_error("Invalid expedition capacity");
     const auto bridges=free_slots&&!policy.protect_all7_routes
-        ?seven_reserve(house,snapshot,policy.outcross_all7,policy.dual_all7):IDs{};
+        ?seven_stock(house,snapshot,policy,roster):IDs{};
     const auto inc=[&](const char* k){counts[k]=counts[k].get<int>()+1;};
     auto parents=options.value("planned_parents",IDs{});
     const auto binding=daily_plan?bind_parents(*daily_plan,house,snapshot,rooms,parents):json(nullptr);
@@ -233,6 +235,14 @@ json expedition_preview(const json& snapshot,const Policy& policy,const PlannerS
             if(reason=="task_or_safe"||reason=="planned_parent")continue;
             auto& reasons=excluded[id];
             if(std::find(reasons.begin(),reasons.end(),reason)==reasons.end())reasons.push_back(reason);
+        }
+    }
+    if(policy.sustain_squad){
+        counts["reserved_squad"]=roster.size();
+        counts["missing_for_four"]=pool.size()>=4?0:4-pool.size();
+        if(rooms.stock>=0&&rooms.demand>0){
+            counts["food_nights"]=rooms.stock/rooms.demand;
+            counts["food_per_night"]=rooms.demand;
         }
     }
     return {{"day",house.day},{"save_id",house.save_id},{"game_build_id",rules.game_build_id},{"excluded",excluded},{"inheritance_inputs",inheritance},

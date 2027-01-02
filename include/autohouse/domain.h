@@ -73,6 +73,9 @@ struct Policy {
     bool protect_all7_routes=false,plan_all7_routes=false;
     bool outcross_all7=false;
     bool dual_all7=false;
+    int lineage_target=0;
+    bool squad_first=false;
+    bool sustain_squad=false;
 
     bool allows_live_discard(BreedingType type) const {
         if (type == BreedingType::unknown) return false;
@@ -110,6 +113,7 @@ struct House {
     std::vector<Cat> cats;
     std::vector<Ancestor> pedigree;
     std::map<std::string, PoopPickup> poop_pickups;
+    bool squad_seen=false;
 };
 House house_from_json(const nlohmann::json& input);
 Policy policy_from_json(const nlohmann::json& input);

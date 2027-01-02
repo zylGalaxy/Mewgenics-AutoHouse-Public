@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>猫舍手册 · AutoHouse</title><link rel="stylesheet" href="/desk.css"></head>
+<body><svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<symbol id="cat" viewBox="0 0 80 68">
+<path d="M8 32 6 6 29 16Q40 13 51 16L73 4 71 30C86 74-3 76 8 32Z" fill="currentColor" stroke="#302b29" stroke-width="4" stroke-linejoin="round"/>
+<path d="m12 15 11 5-10 6M66 14l-12 8 11 3" fill="#c67561"/>
+<g fill="#2f2927"><ellipse cx="25" cy="36" rx="4" ry="6"/><ellipse cx="54" cy="36" rx="4" ry="6"/><path d="m35 41 10-1-5 6Z"/></g>
+<path d="M40 44q-6 9-11 2m11-2q5 8 11 2M2 37l15 4M3 48l14-3m60-10-15 5m16 7-15-3" stroke="#302b29" stroke-width="2.6" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="paw" viewBox="0 0 32 32"><g fill="currentColor"><ellipse cx="5" cy="13" rx="3.6" ry="5"/><ellipse cx="27" cy="13" rx="3.6" ry="5"/><ellipse cx="12" cy="7" rx="3.5" ry="5"/><ellipse cx="21" cy="7" rx="3.5" ry="5"/><path d="M16 13C9 13-2 31 10 28Q16 26 22 28C34 31 23 13 16 13"/></g></symbol>
+</defs></svg>
+<div id="shell">
+<header><div class="brand"><svg><use href="#cat"/></svg><div>猫舍手册<small>AUTOHOUSE</small></div></div>
+<div id="stamp"></div><div id="counters"></div><button id="reload" title="重新读取本机观察">↻ 刷新</button></header>
+<aside><nav id="nav"></nav><div id="source"></div></aside>
+<main tabindex="-1" id="main"><div class="loading">正在翻开手册…</div></main>
+</div>
+<div role="status" id="notice" hidden></div>
+<dialog id="popup"></dialog>
+<script src="/desk.js"></script></body></html>

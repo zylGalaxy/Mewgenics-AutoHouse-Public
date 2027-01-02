@@ -204,6 +204,30 @@ int main() try {
         store["kind"]="PlaceFurniture";
         const auto placed=review_furniture_step(s,store,{"A"});
         verify_furniture_step(placed,before);
+        {
+            auto inventory=s;
+            auto& piece=inventory["furniture"][0];
+            piece["catalog"]["id"]=piece["type_id"]="special_sexed";
+            piece["native_effect_multiplier"]=1;
+            piece["special_effects"]=json::array({{{"id","PreventIncest"},{"value",1}}});
+            auto& birth=inventory["rooms"][0]["native_birth_rules"];
+            birth["prevent_kittens"]=birth["breed_suppression"]=false;
+            birth["kinship_aversion"]=0;
+            birth["kinship_aversion_effect_enum"]=39;
+            auto checkbook=review_furniture_step(inventory,store,{"A"});
+            auto after=before;
+            after["furniture"][0]=piece;
+            after["furniture"][0]["room_id"]="A";
+            after["rooms"][0]["native_birth_rules"]=birth;
+            rejects([&]{verify_furniture_step(checkbook,after);},"missing aversion effect");
+            after["rooms"][0]["native_birth_rules"]["kinship_aversion"]=1;
+            verify_furniture_step(checkbook,after);
+            birth["kinship_aversion"]=1;
+            rejects([&]{review_furniture_step(inventory,store,{"A"});},"duplicate aversion");
+            birth["kinship_aversion"]=0;
+            piece["catalog"]["id"]=piece["type_id"]="special_steven";
+            rejects([&]{review_furniture_step(inventory,store,{"A"});},"unauthorized special");
+        }
         s["furniture"][1]["room_id"]="";
         rejects([&]{verify_furniture_step(expected,s);},"unrelated change rejected");
         s=original;

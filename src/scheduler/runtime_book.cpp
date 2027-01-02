@@ -1,4 +1,5 @@
 #include "autohouse/runtime_book.h"
+#include "autohouse/all7_routes.h"
 #include "autohouse/diagnostics.h"
 #include <algorithm>
 #include <fstream>
@@ -45,6 +46,7 @@ void RuntimeBook::check(const fs::path& root,Edition e,json& s){
     if(!session_||save_!=save){
         ensure(!pending(),"Pending reduction on another save");
         cancel();session_.reset();save_=save;
+        squad_seen_=false;
         const bool bound=fs::exists(marker);
         ensure(bound==fs::exists(path),"House record or binding is missing");
         const auto id=bound?load_record(marker).at("identity").get<std::string>():
@@ -150,6 +152,10 @@ void RuntimeBook::observe(json& s,const DailyPlanConfig* cfg,bool planned){
     const auto& r=session_->record();
     s["house_record"]={{"identity",r.at("identity")},{"day",r.at("day")},{"epoch",r.at("epoch")},
         {"completed",r.at("completed")},{"manual_rooms",r.at("manual_rooms")},{"ready",true}};
+    if(cfg&&cfg->policy.squad_first){
+        squad_seen_=squad_seen_||ready_squad(house_from_json(s));
+        s["house_record"]["squad_seen"]=squad_seen_;
+    }
 }
 void RuntimeBook::mark_planned(long long day){
     if(!ready()||session_->record().at("day")!=day)return;

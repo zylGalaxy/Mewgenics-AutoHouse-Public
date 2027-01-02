@@ -89,6 +89,7 @@ json step(const json& scenario,RuleSet rules){
     map<string,json> raw;map<string,size_t> index;
     for(const auto& [id,row]:residents.items()){
         auto c=member(id,row,raw[id]);require(rooms.contains(c.room_id));
+        if(row.value("held",false))settings.discovery_holds.insert(id);
         if(scripted)c.fertility=1.;
         index[id]=h.cats.size();h.cats.push_back(std::move(c));
         if(row.value("held",false))env["holds"][id]={{"since",row.at("since")},{"parts",row.at("discoveries")}};
@@ -110,6 +111,13 @@ json step(const json& scenario,RuleSet rules){
     policy.plan_all7_routes=scenario.value("plan_all7_routes",false);
     policy.outcross_all7=scenario.value("wash",false);
     policy.dual_all7=scenario.value("dual",false);
+    policy.lineage_target=scenario.value("lineage_target",0);
+    policy.squad_first=scenario.value("squad_first",false);
+    policy.sustain_squad=policy.squad_first&&scenario.value("sustain_squad",false);
+    h.squad_seen=scenario.value("squad_seen",false);
+    settings.residents=int(residents.size());
+    settings.stock=scenario.value("stock",-1);
+    settings.demand=scenario.value("demand",-1);
     const auto opts=scenario.at("options");
     for(const auto& key:opts.value("targets",set<string>{})){
         const auto slot=key.substr(0,key.find(':'));
@@ -122,8 +130,19 @@ json step(const json& scenario,RuleSet rules){
     const unsigned budget=opts.value("moves",4u);
     require(budget<=32);
     report["planned"]=false;
-    if(opts.value("mode","observe")!="observe"){
-        const auto plan=exploration_plan(h,policy,settings,env,opts);
+    const bool preview=scenario.value("review_only",false);
+    if(preview||opts.value("mode","observe")!="observe"){
+        if(preview)require(!planning&&budget==0&&opts.at("mode")=="observe");
+        auto explore=[&](){
+            if(!policy.squad_first||settings.discovery_holds.size()<size_t(std::max(1,policy.lineage_target)))
+                return exploration_plan(h,policy,settings,env,opts);
+            House view=h;
+            for(auto& c:view.cats)if(residents.at(c.id).value("disorder",false))c.disorders.insert("synthetic");
+            return exploration_plan(view,policy,settings,env,opts);
+        };
+        const auto plan=explore();
+        if(plan.contains("overload_review"))report["overload_review"]=plan.at("overload_review");
+        if(preview)return report;
         report["blocked"]=plan.at("blocked").size();
         for(const auto& action:plan.at("moves")){
             auto& c=h.cats.at(index.at(action.at("id").get<string>()));
@@ -152,6 +171,7 @@ json step(const json& scenario,RuleSet rules){
             return plan_rooms(view,policy,rules,settings);
         };
         const auto proposal=propose();
+        report["lineage_pressure"]=proposal.at("lineage_pressure");
         require(proposal.at("status")=="offline_feasible"&&proposal.at("action_preview").at("sequence_feasible")==true);
         report["planned"]=true;
         for(const auto& move:proposal.at("action_preview").at("actions")){
@@ -197,9 +217,11 @@ int main()try{
                 require(id.starts_with("sim/")&&mask>=0&&mask<=127);
                 if((mask||wash)&&c.at("sex")<2)pool.push_back({id,mask,c.at("sex"),c.at("age"),c.at("fit"),c.value("fresh",true),c.value("low",false)});
             }
-            auto ids=seven_reserve(pool,[&](const string& a,const string& b){return cats.at(a).at("kin").value(b,0.);},wash,in.value("dual",false));
+            set<string> roster;
+            const bool protect=in.value("sustain_squad",false);
+            auto ids=seven_reserve(pool,[&](const string& a,const string& b){return cats.at(a).at("kin").value(b,0.);},wash,in.value("dual",false),in.value("sustain",false),in.value("renewal_target",0),protect?&roster:nullptr);
             if(wash&&ids.empty())for(const auto& x:pool)if(x.mask==127)ids.insert(x.id);
-            cout<<json(ids).dump()<<endl;
+            cout<<(protect?json{{"stock",ids},{"roster",roster}}:json(ids)).dump()<<endl;
         }else cout<<step(in,rules).dump()<<endl;
     }
     return 0;

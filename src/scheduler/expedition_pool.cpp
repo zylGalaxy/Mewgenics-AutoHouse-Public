@@ -175,8 +175,9 @@ json begin_expedition_pool(const json& snapshot,const json& report) {
 json inspect_expedition_pool(const json& snapshot,const json& journal) {
     if(journal.at("schema_version")!=1||journal.at("save_id")!=snapshot.at("save_id")||
        journal.at("day")!=snapshot.at("day")||journal.at("game_build_id")!=snapshot.at("game_build_id")||
-       journal.at("session_id")!=snapshot.at("source").at("session_id")||snapshot.at("complete")!=true||
-       snapshot.at("snapshot_kind")!="live_house"||!journal.at("members").is_array())
+       journal.at("session_id")!=snapshot.at("source").at("session_id")||
+       ((!snapshot.value("transfer_projection",false)||snapshot.contains("snapshot_kind"))&&
+        (snapshot.at("complete")!=true||snapshot.at("snapshot_kind")!="live_house"))||!journal.at("members").is_array())
         throw std::runtime_error("Expedition pool belongs to another observation");
     const auto tracking=snapshot.value("runtime_task_tracking",json::object());
     if(tracking.value("in_scope",false)&&!tracking.at("ready").get<bool>())

@@ -15,6 +15,9 @@ int main()try{
         check(!permits(e,"test_food_refill","27561992","steamcampaign01.sav","House",true),"test scope");
         check(permits(e,"test_food_refill","27561992",save,"House",true)==(e==d),"edition gate");
     }
+    check(permits(u,"management","27561992","steamcampaign01.sav","House",true),"reviewed player management");
+    for(auto feature:{"reviewed_batch","box_transfer","test_food_refill","night_sampling","donate","simulated_return"})
+        check(!permits(u,feature,"27561992",save,"House",true),"no experimental player writes");
     auto defaults=edition_defaults(u,save,{{"save_id",save},{"confirmed",true},{"manual_rooms",{"A"}},{"daily_supply",500}});
     check(!defaults.contains("daily_supply")&&defaults.at("manual_rooms")==json::array({"A"})&&
         defaults.at("max_daily_disposals")==0&&defaults.at("review_required")==true,"migration draft");

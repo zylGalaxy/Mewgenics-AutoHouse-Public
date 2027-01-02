@@ -27,6 +27,9 @@ for k,flags in [('A',set()),('B',{'bridges'}),('C',{'merge'}),('D',{'bridges','m
 
 ARMS['P3']=ARMS['D']|{'wash'}
 ARMS['P4']=ARMS['P3']|{'dual'}
+ARMS['P5']=ARMS['P4']|{'resources'}
+ARMS['P6']=ARMS['P5']|{'squad_first'}
+ARMS['P7']=ARMS['P6']|{'sustain_squad'}
 FRANK = (1,26,76,176)
 JACK = (1,11,31,61)
 OUTCOMES = ('sustainable','departures','full_teams','short_teams','clears','wipes','shortage_days',
@@ -174,7 +177,13 @@ class Campaign:
         self.model,self.player=config['model'],config['player']
         self.switches=ARMS[arm]
         self.lineage_headroom=None
-        self.audit=arm in ('A','B','C','D','P3','P4')
+        self.standard_shop=False
+        self.strict_stock=False
+        self.retry_shortage=False
+        self.buffer_days=7
+        self.confirm_redundant=False
+        self.review_queue=[]
+        self.audit=arm in ('A','B','C','D','P3','P4','P5','P6','P7')
         self.bridges=set()
         self.streak=0
         self.data=config.get('calibration',{})
@@ -248,6 +257,8 @@ class Campaign:
                 # Only the optional extra outsider slot is capped. Ordinary
                 # admissions, emergency rescue and missing-stat rules are unchanged.
                 room_for_line=not self.on('dual') or self.dual_room_plan()
+                if self.on('resources') and self.washing():
+                    room_for_line=len(self.cats)<self.player['population']+5
                 outcross=room_for_line and self.washing() and self.food>=len(self.cats)+1 and any(
                     x['sex']!=c['sex'] and min(x['stats'])==7 for x in self.cats.values())
                 if not (self.on('stock') and missing or outcross):
@@ -262,7 +273,13 @@ class Campaign:
         self.events.append(['rescue' if emergency else 'admit',key,c['stats']])
 
     def on(self,flag):
+        if flag=='resources' and 'squad_first' in self.switches and not self.established():
+            return False
         return flag in self.switches and draw(self.seed,self.day,'adherence',flag)<self.player['adherence']
+
+    def established(self):
+        return ('squad_all7' in self.goals or len(self.cats)>=self.player['population']+8
+                or sum(bool(c.get('held')) for c in self.cats.values())>=2)
 
     def washing(self):
         return (self.on('wash') and self.goals.get('all7_born',self.day)<self.day
@@ -288,11 +305,42 @@ class Campaign:
                 return True
         return False
 
+    def reserve_stock(self):
+        roster=set() if self.on('sustain_squad') and 'squad_all7' in self.goals else None
+        self.bridges=self.engine.seven_reserve(self.cats,self.washing(),self.on('dual'),self.on('resources'),
+                                              self.player['population'] if self.on('squad_first') else 0,roster)
+        return roster or set()
+
     def donate(self):
+        roster=set()
         if self.on('bridges'):
-            self.bridges=self.engine.seven_reserve(self.cats,self.washing(),self.on('dual'))
+            roster=self.reserve_stock()
             self.events.append(['donation_reserve',sorted(self.bridges)])
         n=self.player['population']
+        if self.confirm_redundant and self.on('squad_first') and len(self.cats)>=n+5:
+            if self.on('sustain_squad'):
+                # Review the current roster, before purchases and the night draw.
+                # This branch is only used for explicitly simulated consent.
+                preview=self.engine.step(self.cats,self.rooms,self.seed,self.day,
+                    dict(mode='observe',moves=0,targets=[f'tail:{self.tail}']),
+                    house_type(self.favor['Frank']),self.model['attraction'],review_only=True,
+                    plan=False,dual=True,wash=self.washing(),lineage_target=n,squad_first=True,
+                    sustain_squad=True,stock=self.food,demand=sum(map(eats,self.cats.values())))
+                self.review_queue=preview.get('overload_review',[])
+            for row in self.review_queue:
+                key=row['id']
+                c=self.cats.get(key)
+                if (not c or not c.get('held') or c.get('locked') or key in self.bridges
+                        or c['parts'][2]!=self.tail or not healthy(c)
+                        or row['trait']!=f'tail:{self.tail}'):
+                    continue
+                backups=[self.cats[k] for k in row['backups'] if k in self.cats]
+                if any(sum(x['sex']==sex and x.get('held',False) and healthy(x)
+                           and x['parts'][2]==self.tail for x in backups)<2 for sex in (0,1)):
+                    continue
+                c.update(held=False,reviewed_tail=self.tail)
+                self.events.append(['confirmed_duplicate',key,row['backups']])
+        self.review_queue=[]
         def recipient(c,name):
             if name=='Frank':
                 return c['retired'] and self.favor[name]<176
@@ -314,7 +362,10 @@ class Campaign:
                 continue
             if c['age']>=2 and pair(self.cats) and not pair(self.cats,{key}):
                 continue
-            if not c['retired'] and sum(not x['retired'] for x in self.cats.values())<=4:
+            floor=4
+            if roster and len(self.cats)<=n+4:
+                floor=min(n,4+len(roster))
+            if not c['retired'] and sum(not x['retired'] for x in self.cats.values())<=floor:
                 continue
             if self.boss and c['retired'] and sum(x['retired'] for x in self.cats.values())<=4:
                 continue
@@ -379,10 +430,21 @@ class Campaign:
         if not available or (not emergency and len(available)<4):
             return
         ordered=sorted(available,key=lambda k:(-power(self.cats[k]),k))
+        roster=set()
         if self.on('bridges'):
-            self.bridges=self.engine.seven_reserve(self.cats,self.washing(),self.on('dual'))
-            ordered.sort(key=lambda k:k in self.bridges)
+            roster=self.reserve_stock()
+            ordered.sort(key=lambda k:(k in roster,k in self.bridges))
+            if roster:
+                self.events.append(['squad_reserve',sorted(roster)])
             self.events.append(['team_reserve',sorted(self.bridges)])
+            if self.strict_stock and self.goals.get('all7_born',self.day)<self.day:
+                ordered=[k for k in ordered if k not in self.bridges and not self.cats[k].get('held')]
+                if len(ordered)<4 and (not ordered or not emergency):
+                    if scheduled:self.total['missed']+=1
+                    if scheduled and self.retry_shortage:
+                        self.next_trip=self.day+1
+                    self.events.append(['reserve_shortage',len(ordered)])
+                    return
         team=ordered[:4]
         if self.on('team') and len(ordered)>4:
             # Honor a whole-team risk warning if a near-equivalent substitute exists.
@@ -396,6 +458,19 @@ class Campaign:
                         if pair(self.cats,swap):
                             team=swap
                             break
+        if roster and not pair(self.cats,team):
+            # Keep a compatible pair at home if one substitution suffices
+            # without spending another squad or protected slot.
+            choices=[]
+            for outgoing in team:
+                for incoming in ordered:
+                    if incoming in team or incoming in roster or (self.precious(incoming) and not self.precious(outgoing)):
+                        continue
+                    swap=[incoming if k==outgoing else k for k in team]
+                    if pair(self.cats,swap):
+                        choices.append((power(self.cats[outgoing])-power(self.cats[incoming]),swap))
+            if choices:
+                team=min(choices)[1]
         assert len(set(team))==len(team) and all(fresh(self.cats[k]) for k in team)
         rescued=any(self.cats[k].get('rescued',False) for k in team)
         self.mark('first_trip')
@@ -506,14 +581,21 @@ class Campaign:
                     self.events.append(['trip_part',k,event['key']])
 
     def purchase(self):
+        # Reserve enough to buy three days of rations, without increasing
+        # merchant supply, income or coins. Only the synthetic player shops.
+        reserve=0
+        if not self.standard_shop and self.washing() and self.on('resources'):
+            reserve=5*((3*sum(map(eats,self.cats.values()))+9)//10)
+        if self.retry_shortage and self.goals.get('all7_born',self.day)<self.day:
+            reserve=5*((self.buffer_days*sum(map(eats,self.cats.values()))+9)//10)
         if 'Tracy' in self.open:
             boxes=min(10, (self.favor['Tracy']+19)//20)
-            if self.capacity<100+40*boxes and self.coins>=120:
+            if self.capacity<100+40*boxes and self.coins>=max(120,100+reserve):
                 self.spend(100)
                 self.capacity+=40
             offered=1+sum(draw(self.seed,self.day,i,'shop_food')<5/6 for i in range(
                 2-int(self.favor['Tracy']>=41)-int(self.favor['Tracy']>=91)))
-            while self.food<min(self.capacity,2*sum(map(eats,self.cats.values()))) and self.coins>=5 and offered:
+            while self.food<min(self.capacity,(3 if reserve else 2)*sum(map(eats,self.cats.values()))) and self.coins>=5 and offered:
                 self.spend(5)
                 self.add_food(10)
                 offered-=1
@@ -523,7 +605,7 @@ class Campaign:
                 self.shop=[choice(self.cfg['furniture'],self.seed,self.day,'Jack',i)
                            for i in range(2+sum(self.favor['Jack']>=t for t in JACK))]
             price=self.player['buy_price']
-            while self.shop and self.coins>=price+5 and self.food>=2*sum(map(eats,self.cats.values())):
+            while self.shop and self.coins>=price+max(5,reserve) and self.food>=2*sum(map(eats,self.cats.values())):
                 self.spend(price)
                 self.items.append(self.shop.pop(0))
         self.appeal=0
@@ -565,7 +647,13 @@ class Campaign:
                                 self.model['attraction'],plan=use_planner,scripted=scripted,
                                 shortage=self.food<len(eaters),iterations=self.model['iterations'],target_tail=self.tail,
                                 plan_all7_routes=self.on('merge'),wash=self.washing(),dual=self.dual_room_plan(),
+                                lineage_target=self.player['population'] if self.on('resources') or self.on('squad_first') else 0,
+                                stock=self.food,demand=len(eaters),squad_first=self.on('squad_first'),
+                                squad_seen='squad_all7' in self.goals,
                                 **{k:self.on(k) for k in ('higher_stats','favor_skill','favor_part')})
+        self.review_queue=result.get('overload_review',[])
+        if result.get('lineage_pressure'):
+            self.events.append(['lineage_pressure',result['lineage_pressure'],len(self.cats),self.food,len(eaters)])
         if self.audit:
             pairs=seven_pairs(self.cats)
             same=[(a,b) for a,b in pairs if self.cats[a]['room']==self.cats[b]['room']]
@@ -652,7 +740,9 @@ class Campaign:
                     self.total['room_effects']+=event['effect']
                     self.mark('effects',event['effect'])
                     self.events.append(['room_part',k,event['key']])
-            if self.on('explore') and c['parts'][2]==self.tail and not c.get('held'):
+            if c['parts'][2]!=self.tail:
+                c.pop('reviewed_tail',None)
+            if self.on('explore') and c['parts'][2]==self.tail and not c.get('held') and c.get('reviewed_tail')!=self.tail:
                 c.update(held=True,since=self.day,discoveries=[f'tail:{self.tail}'])
 
     def observe(self):

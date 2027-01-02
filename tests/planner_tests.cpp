@@ -106,6 +106,23 @@ void planning() {
               "low kinship boundary and high-risk fallback");
         check(!wash.dual_all7&&!policy_from_json({{"selection",{{"dual_all7",true}}}}).dual_all7,
               "lineages opt in only");
+        json target={{"selection",{{"all7",true},{"protect_all7_routes",true},{"plan_all7_routes",true},
+                     {"outcross_all7",true},{"dual_all7",true},{"lineage_target",14}}}};
+        check(policy_from_json(target).lineage_target==14&&wash.lineage_target==0,"resource goal is explicit");
+        target["selection"]["squad_first"]=true;
+        auto staged=policy_from_json(target);
+        check(staged.squad_first&&!wash.squad_first,"squad milestone opt-in");
+        House history;
+        check(!maintain_lines(staged,history),"no unobserved milestone");
+        history.squad_seen=true;
+        check(maintain_lines(staged,history),"keep maintenance active after team leaves");
+        staged.lineage_target=0;
+        check(!maintain_lines(staged,history),"no resource target disables maintenance");
+        target["selection"]["lineage_target"]=-1;
+        rejects([&]{policy_from_json(target);},"invalid resource goal");
+        check(lineage_pressure(0,20,0,20)==0&&lineage_pressure(14,14,40,14)==0&&
+              lineage_pressure(14,17,100,17)==1&&lineage_pressure(14,19,100,19)==2&&
+              lineage_pressure(14,14,13,14)==2,"resource pressure and opt-out");
         group={{"A",127,0,2,true},{"B",127,1,2,true},{"C",126,0,2,true},{"D",126,1,2,true},
                {"E",124,0,2,true},{"F",124,1,2,true}};
         auto related=[](const std::string& a,const std::string& b){
@@ -120,6 +137,42 @@ void planning() {
         for(int i=1;i<=5;++i)group.push_back({std::to_string(i),127,0,i,true,true,i==5});
         check(seven_reserve(group,related,true,true)==std::set<std::string>{"1","2","3","5"},
               "prefer low COI when protecting the four-cat squad");
+        group={{"A",127,0,2,true},{"B",127,1,2,true},{"C",127,0,3,true},{"D",127,1,3,true},
+               {"E",63,0,1,true,true,true},{"F",31,0,1,true,true,true}};
+        auto unrelated=[](auto&,auto&){return 0.;};
+        const auto old=seven_reserve(group,unrelated,true,true);
+        const auto extra=seven_reserve(group,unrelated,true,true,true);
+        check(old.size()==4&&extra.size()==5&&extra.contains("E")&&!extra.contains("F"),
+              "one low-COI complementary replacement only");
+        check(seven_reserve(group,unrelated,true,true,true,14).size()==6,"reserve two replacement candidates after squad");
+        check(!seven_reserve(group,[](auto&,auto&){return .125;},true,true,true).contains("E"),
+              "no replacement when all potential mates are close");
+        std::set<std::string> roster;
+        group.push_back({"young",127,1,1,true,true,true});
+        group.push_back({"retired",127,0,5,true,false,true});
+        group.push_back({"injured",127,0,2,false,true,true});
+        auto stock=seven_reserve(group,unrelated,true,true,true,14,&roster);
+        check(roster==std::set<std::string>{"A","B","C","D"}&&stock.contains("young"),
+              "maturing kitten does not displace a fit adult");
+        seven_reserve(group,unrelated,true,true,true,4,&roster);
+        check(roster.empty(),"no extra quota in a population emergency");
+        target["selection"]["lineage_target"]=14;
+        target["selection"]["sustain_squad"]=true;
+        const auto continuing=policy_from_json(target);
+        check(continuing.sustain_squad,"roster opt in");
+        House replacements;
+        Cat available;
+        available.alive=true;available.managed=true;available.room_id="A";
+        replacements.cats.assign(8,available);
+        check(need_squad_replacements(replacements,continuing,4),"four adults plus four potential replacements");
+        replacements.cats.push_back(available);
+        check(!need_squad_replacements(replacements,continuing,4),"no redundant floor above capacity");
+        replacements.cats.back().locked=true;
+        check(need_squad_replacements(replacements,continuing,4),"locked replacement cannot satisfy floor");
+        replacements.cats.resize(20,replacements.cats.back());
+        check(!need_squad_replacements(replacements,continuing,4),"do not add replacement pressure in overcrowding");
+        target["selection"]["squad_first"]=false;
+        check(!policy_from_json(target).sustain_squad,"roster requires squad first");
     }
     auto report=plan_rooms(h,p,rules(),s);
     check(report["status"]=="offline_feasible","feasible full rooms");
@@ -173,6 +226,59 @@ void planning() {
         check(plan_rooms(residents,p,rules(),weighted)["greedy"]["moves"]==0,"one move cannot complete a swap");
         weighted.search_move_budget=2;
         check(plan_rooms(residents,p,rules(),weighted)["greedy"]["moves"]==2,"budget permits a two-cat swap");
+        {
+            // Two independent crosses start in four different rooms. One
+            // two-cat proposal can serve only one of the two profiles.
+            auto two=weighted;
+            auto herd=residents;
+            auto goals=policy();
+            goals.profiles[0].id="first";
+            goals.profiles.push_back(goals.profiles.front());
+            goals.profiles[1].id="second";
+            for(int i=0;i<2;++i){
+                auto& goal=goals.profiles[i];
+                goal.allowed[0]={"head:"+std::to_string(i+1)};
+                goal.allowed[1]={"body:"+std::to_string(i+1)};
+                herd.cats[i].parts[0]={{*goal.allowed[0].begin(),1.}};
+                herd.cats[i+2].parts[0]={{"head:9",1.}};
+                herd.cats[i+2].parts[1]={{*goal.allowed[1].begin(),1.}};
+                herd.cats[i].parts[1]={{"body:9",1.}};
+                herd.cats[i].room_id=two.rooms[i].id;
+                auto extra=two.rooms[i];
+                extra.id=i?"D":"C";
+                herd.cats[i+2].room_id=extra.id;
+                two.rooms.push_back(extra);
+                two.competition[extra.id]={1.,0.,1};
+            }
+            two.greedy_passes=1;two.adaptive_rooms=true;
+            for(int order=0;order<2;++order){
+                const auto dual=plan_rooms(herd,goals,rules(),two);
+                const auto& plan=dual.at("annealed");
+                std::set<std::string> served;
+                for(const auto& pair:plan.at("matched_pairs"))if(!pair.at("allocated_profile").is_null()){
+                    served.insert(pair.at("allocated_profile").get<std::string>());
+                    check(pair.at("allocated_target_lower")>0.,"allocated pair supports its own target");
+                }
+                check(dual.at("original").at("unfilled_pair_slots")==2&&plan.at("unfilled_pair_slots")==0&&
+                    served.size()==2&&plan.at("moves")==2,"independent targets need separate coverage passes");
+                std::reverse(goals.profiles.begin(),goals.profiles.end());
+            }
+            auto crowded=two;
+            crowded.greedy_passes=0;
+            crowded.rooms[0].capacity=4;
+            crowded.rooms[0].pair_capacity=2;
+            crowded.separate_mutations=true;
+            for(auto& c:herd.cats)c.room_id="A";
+            const auto split=plan_rooms(herd,goals,rules(),crowded);
+            check(split.at("mutation_rooms").at("after")==2&&split.at("annealed").at("moves")==2&&
+                split.at("action_preview").at("sequence_feasible")==true,"manual split honors both targets");
+            crowded.search_move_budget=1;
+            check(plan_rooms(herd,goals,rules(),crowded).at("mutation_rooms").at("changed")==false,"no half pair");
+            for(int i=0;i<4;++i)herd.cats[i].room_id=two.rooms[i].id;
+            two.search_move_budget=1;
+            check(plan_rooms(herd,goals,rules(),two).at("annealed").at("unfilled_pair_slots")==1,
+                "preserve movement cap and report missing pair");
+        }
         weighted.competition["B"].comfort=0.;
         check(plan_rooms(residents,p,rules(),weighted)["greedy"]["opportunity_mass"]==.5,
               "no contribution from zero comfort");
@@ -838,16 +944,22 @@ void daily_cleanup() {
     plan.policy.protected_ids={"locked"};
     plan.planner={{"task_ids",{"task"}},{"safe_ids",{"safe"}},{"rooms",json::array({
         {{"id","A"},{"role","safe"}},{{"id","B"},{"role","manual"}}})}};
-    check(prepare_daily_cleanup(config,journal,scoped,3,&plan).at("request").at("actions")==prepared.at("request").at("actions"),
-        "Daily cleanup preserves planner IDs, manual and omitted rooms including their furniture");
+    auto subjects=[](const json& run){
+        std::multiset<std::string> ids;
+        for(const auto& action:run.at("request").at("actions"))ids.insert(action.at("subject_id").get<std::string>());
+        return ids;
+    };
+    const std::multiset<std::string> all_cleanable{"1","1","manual","omitted","3"};
+    check(subjects(prepare_daily_cleanup(config,journal,scoped,3,&plan))==all_cleanable,
+        "Whole-house cleanup includes manual rooms but preserves locked, safe and task IDs");
     auto standalone=config;standalone.whole_house=false;
     check(prepare_daily_cleanup(standalone,journal,scoped,3).is_null(),"no implicit whole house");
     standalone.room_scope=plan.planner;
-    for(const auto& action:prepare_daily_cleanup(standalone,journal,scoped,3).at("request").at("actions").get<std::vector<json>>())
-        check(action.at("subject_id")!="manual"&&action.at("subject_id")!="omitted"&&action.at("subject_id")!="3","standalone manual room");
+    check(subjects(prepare_daily_cleanup(standalone,journal,scoped,3,&plan))==
+        std::multiset<std::string>{"1","1","manual","3"},"explicit cleanup list excludes undeclared room only");
     plan.planner["rooms"][0]["role"]="manual";
-    check(prepare_daily_cleanup(config,journal,scoped,3,&plan).at("request").at("actions").empty(),
-        "All-manual configuration does not imply unrestricted cleanup");
+    check(subjects(prepare_daily_cleanup(config,journal,scoped,3,&plan))==all_cleanable,
+        "All-manual layout still permits sanitation");
     auto blocked = h;
     blocked["runtime_task_tracking"]["ready"]=false;
     const auto split_cleanup=prepare_daily_cleanup(config,journal,blocked,3);

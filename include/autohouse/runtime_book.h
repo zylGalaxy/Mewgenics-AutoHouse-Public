@@ -29,6 +29,7 @@ private:
     std::unique_ptr<EditionSession> session_;
     std::future<nlohmann::json> job_;
     std::string save_;
+    bool squad_seen_=false;
     nlohmann::json preview_,claim_;
 };
 }

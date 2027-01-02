@@ -169,6 +169,11 @@ struct Search {
             require(it!=settings.rooms.end(),"No room policy");
             r.capacity=int(it->capacity);
             r.role=it->role;r.manual=r.role=="manual";
+            // Restrict furniture geometry without changing cat care or protection rules.
+            if(cfg.contains("furniture_rooms")){
+                const auto allowed=cfg.at("furniture_rooms").get<std::set<string>>();
+                r.manual=r.manual||!allowed.contains(r.id);
+            }
             require(r.manual||r.id!="Floor1_Small"||s.at("save_id")!="steamcampaign03.sav","Third-slot small room must remain manual");
             const auto& birth=row.at("native_birth_rules");
             r.breeds=it->breeding&&!birth.at("prevent_kittens").get<bool>()&&!birth.at("breed_suppression").get<bool>();

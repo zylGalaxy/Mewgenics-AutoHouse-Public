@@ -1,4 +1,4 @@
-"""Manifest-bound read-only loader installation. No save edits or process launch."""
+"""Manifest-bound player loader installation. No save edits or process launch."""
 from pathlib import Path
 import hashlib
 import json
@@ -78,7 +78,10 @@ def diff(game, manifest, save):
             if any(logs.glob("*-processing.json")) or any(logs.glob("*-request.json")):
                 raise ValueError("Resolve outstanding requests first")
             for journal in logs.glob("daily-*.json"):
-                if any(row.get("status") in ("claimed","failed") for row in read(journal).get("runs",[])):
+                runs=read(journal).get("runs",[])
+                verified=max((row["day"] for row in runs if row.get("status")=="verified"),default=-1)
+                if any(row.get("status")=="claimed" or (row.get("status")=="failed" and
+                       (folder!="autohouse" or row.get("day",verified)>=verified)) for row in runs):
                     raise ValueError("Review incomplete operation")
     return dict(previous=state, revision=manifest["revision"], save_id=save, files=list(FILES),
                 resets_execution=True, carries_player_data=False)
@@ -207,7 +210,8 @@ def operate(root, game, action, save, data):
         run("Extract-Catalog.py","--archive",game/"resources.gpak","--output",resources)
         run("Build-Catalog.py","--resources",resources,"--build-id",str(manifest["game_build_id"]),"--output",catalog)
         binaries=root/"build/autohouse/Release"
-        policy=dict(schema_version=1,save_id=save,protected_cat_ids=[],locked_furniture_instance_ids=[])
+        policy=dict(schema_version=1,save_id=save,protected_cat_ids=[],locked_furniture_instance_ids=[],
+                    reviewed_management=save in ("steamcampaign01.sav","steamcampaign02.sav","steamcampaign03.sav"))
         payload=dict(zip(FILES,[(binaries/"version.dll").read_bytes(),INI.format(1).encode(),
                                 (binaries/"AutoHouse.dll").read_bytes(),catalog.read_bytes(),json.dumps(policy).encode()]))
         return put(game,payload,manifest["revision"],save,plan["previous"])

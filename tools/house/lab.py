@@ -56,13 +56,19 @@ class Engine:
     def __enter__(self):
         return self
 
-    def seven_reserve(self,cats,wash=False,dual=False):
+    def seven_reserve(self,cats,wash=False,dual=False,sustain=False,renewal_target=0,roster=None):
         pool={k:dict(mask=sum(1<<i for i,v in enumerate(c['stats']) if v==7),
                      age=c['age'],sex=c['sex'],fit=not c['injury'] and not c.get('disorder',False),
                      fresh=not c['retired'] and not c.get('locked'),low=c.get('coi',1.)<.125,
                      kin=c['kin']) for k,c in cats.items() if not c.get('sterile')}
-        self.send(dict(kind='synthetic_seven_reserve',cats=pool,wash=wash,dual=dual))
-        return set(json.loads(self.p.stdout.readline()))
+        self.send(dict(kind='synthetic_seven_reserve',cats=pool,wash=wash,dual=dual,sustain=sustain,
+                       renewal_target=renewal_target,sustain_squad=roster is not None))
+        reply=json.loads(self.p.stdout.readline())
+        if roster is not None:
+            roster.clear()
+            roster.update(reply['roster'])
+            return set(reply['stock'])
+        return set(reply)
 
     def __exit__(self, *args):
         self.p.stdin.close()

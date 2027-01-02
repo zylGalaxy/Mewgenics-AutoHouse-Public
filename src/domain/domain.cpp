@@ -61,6 +61,8 @@ double RuleSet::active_attempt_2(double s) const { return std::clamp(active_atte
 double RuleSet::passive_attempt(double s) const { return std::clamp(passive_attempt_base + passive_attempt_slope * finite(s), 0., 1.); }
 House house_from_json(const json& input) {
     House house;
+    if(input.contains("house_record")&&input.at("house_record").is_object())
+        house.squad_seen=input.at("house_record").value("squad_seen",false);
     house.source_kind = input.value("snapshot_kind", "unknown");
     house.save_id = optional<std::string>(input,"save_id").value_or("");
     if(input.contains("state_version")&&!input["state_version"].is_null()) {
@@ -195,6 +197,14 @@ Policy policy_from_json(const json& input) {
     policy.plan_all7_routes=policy.all7&&selection.value("plan_all7_routes",false);
     policy.outcross_all7=policy.plan_all7_routes&&policy.protect_all7_routes&&selection.value("outcross_all7",false);
     policy.dual_all7=policy.outcross_all7&&selection.value("dual_all7",false);
+    if(policy.dual_all7&&selection.contains("lineage_target")){
+        const auto& value=selection.at("lineage_target");
+        if(!value.is_number_integer()||value<0||value>512||(value!=0&&value<4))
+            throw std::runtime_error("Lineage target must be zero or 4..512");
+        policy.lineage_target=value.get<int>();
+        policy.squad_first=policy.lineage_target>0&&selection.value("squad_first",false);
+        policy.sustain_squad=policy.squad_first&&selection.value("sustain_squad",false);
+    }
     policy.simplify_breeding_types = selection.value("simplify_breeding_types", true);
     policy.discard_nonstandard_breeding = selection.value("discard_nonstandard_breeding", true);
     policy.discard_redundant_live = selection.value("discard_redundant_live", false);

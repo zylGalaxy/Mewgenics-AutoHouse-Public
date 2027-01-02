@@ -23,7 +23,9 @@ struct PlannerSettings {
     std::map<std::string,Competition> competition;
     std::map<std::string,std::map<std::string,double>> kinship;
     std::optional<unsigned> search_move_budget;
-    bool adaptive_rooms=false;
+    int stock=-1,demand=-1,residents=-1;
+    std::set<std::string> discovery_holds;
+    bool adaptive_rooms=false, separate_mutations=false;
     std::vector<PlanningRoom> rooms;
     unsigned seed = 1, iterations = 2000, greedy_passes = 3, top_k = 8;
     double temperature = 1., cooling = .995;

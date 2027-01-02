@@ -22,14 +22,15 @@ nlohmann::json read(const std::filesystem::path& path) {
 int wmain(int argc,wchar_t** argv) {
     try {
         autohouse::PlanningSlot slot;
-        std::map<std::wstring,std::filesystem::path> args;bool manual=false,auto_lookahead=false,cleanup_poop=false;
+        std::map<std::wstring,std::filesystem::path> args;bool separate=false,manual=false,auto_lookahead=false,cleanup_poop=false;
         for(int i=1;i<argc;++i) {
             const std::wstring option=argv[i];
             if(option==L"--help") {
-                std::cout<<"AutoHousePlan --snapshot <json> --policy <json> --rules <json> --planner <json> --output <json> [--tasks <json>] [--start-tasks <routes.json>] [--journal <json>] [--birth-sample <json>] [--mc <json>] [(--lookahead <routes.json> | --auto-lookahead) --catalog <catalog.json>] [--cleanup-poop] [--manual]\n"
+                std::cout<<"AutoHousePlan --snapshot <json> --policy <json> --rules <json> --planner <json> --output <json> [--tasks <json>] [--start-tasks <routes.json>] [--journal <json>] [--birth-sample <json>] [--mc <json>] [(--lookahead <routes.json> | --auto-lookahead) --catalog <catalog.json>] [--cleanup-poop] [--manual [--separate-mutations]]\n"
                     <<"AutoHousePlan --snapshot <json> --daily-config <json> --catalog <catalog.json> --output <json>\n";
                 return 0;
             }
+            if(option==L"--separate-mutations") {separate=true;continue;}
             if(option==L"--manual") {manual=true;continue;}
             if(option==L"--auto-lookahead") {if(auto_lookahead)throw std::runtime_error("Duplicate auto-lookahead option");auto_lookahead=true;continue;}
             if(option==L"--cleanup-poop") {if(cleanup_poop)throw std::runtime_error("Duplicate cleanup-poop option");cleanup_poop=true;continue;}
@@ -45,7 +46,7 @@ int wmain(int argc,wchar_t** argv) {
             throw std::runtime_error("Output must differ from every input");
         const auto snapshot=autohouse::load_house_snapshot(args.at(L"--snapshot"));
         if (args.contains(L"--daily-config")) {
-            if (args.size()!=4 || !args.contains(L"--catalog") || manual || auto_lookahead || cleanup_poop)
+            if (separate || args.size()!=4 || !args.contains(L"--catalog") || manual || auto_lookahead || cleanup_poop)
                 throw std::runtime_error("Daily preview uses only snapshot, daily config, catalog and output");
             const autohouse::Catalog catalog(read(args.at(L"--catalog")));
             if (catalog.data().at("game_build_id")!=snapshot.at("game_build_id"))
@@ -71,6 +72,11 @@ int wmain(int argc,wchar_t** argv) {
         }
         autohouse::apply_rules(house,rules);
         auto settings=autohouse::planner_settings(snapshot,read(args.at(L"--planner")));
+        if(separate){
+            if(!manual||args.contains(L"--mc")||!settings.adaptive_rooms||!settings.search_move_budget)
+                throw std::runtime_error("Separation requires a manual adaptive preview with a movement budget and no MC override");
+            settings.separate_mutations=true;
+        }
         auto tasks=args.contains(L"--tasks")?read(args.at(L"--tasks")):nlohmann::json{{"schema_version",1},{"save_id",house.save_id},{"tasks",nlohmann::json::array()}};
         tasks=autohouse::update_tasks(house,policy,tasks);
         if(args.contains(L"--start-tasks")) {
@@ -220,7 +226,7 @@ int wmain(int argc,wchar_t** argv) {
                     autohouse::house_from_json(snapshot), policy, sample.at("candidates"), selection.retained_ids);
         }
         report["tasks"]=tasks;report["scheduler"]=schedule;report["journal"]=journal;
-        report["cleanup_preview"]=autohouse::action_plan_json(autohouse::plan_cleanup(house,true,policy,cleanup_poop,settings.managed_rooms()));
+        report["cleanup_preview"]=autohouse::action_plan_json(autohouse::plan_cleanup(house,true,settings.with_stock_protection(policy),cleanup_poop));
         autohouse::write_json(args.at(L"--output"),report);
         std::cout<<"Offline M3: "<<report["status"].get<std::string>()<<"; preview only. No game actions.\n";return 0;
     } catch(const std::exception& e) {std::cerr<<"AutoHousePlan: "<<e.what()<<'\n';return 1;}

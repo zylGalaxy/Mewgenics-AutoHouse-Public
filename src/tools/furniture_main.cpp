@@ -20,7 +20,7 @@ int wmain(int argc,wchar_t** argv) {
         if(argc==2&&std::wstring_view(argv[1])==L"--help") {
             std::cout<<"AutoHouseFurniture snapshot policy planner rules scenario new-output\n"
                      <<"Offline only. Use a complete archive and adaptive competition planner. "
-                     <<"Provide a new output path.\n";
+                     <<"See docs/M5_FURNITURE.md.\n";
             return 0;
         }
         if(argc!=7)throw std::runtime_error("AutoHouseFurniture snapshot policy planner rules scenario new-output");

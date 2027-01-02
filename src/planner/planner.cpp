@@ -1,5 +1,8 @@
 #include "autohouse/planner.h"
+#include "mutation_rooms.h"
 #include "autohouse/all7_routes.h"
+#include "autohouse/food.h"
+#include "autohouse/husbandry.h"
 #include "autohouse/beta_inheritance.h"
 #include "autohouse/beta_target.h"
 #include <algorithm>
@@ -30,7 +33,7 @@ struct Edge {
     std::vector<std::pair<unsigned,std::string>> tasks;
     double exposure=0.;
 };
-struct Evaluation {Score score{};json pairs=json::array();unsigned moves=0;double opportunities=0.;};
+struct Evaluation {Score score{};json pairs=json::array();unsigned moves=0,unfilled=0;double opportunities=0.;};
 class Search {
 public:
     const House& house;const Policy& policy;const PlannerSettings& settings;
@@ -45,7 +48,8 @@ public:
     json assets;
     unsigned unknown_pairs=0;
     bool wash=false;
-    bool dual=false;
+    bool dual=false,maintain=false;
+    int pressure=0;
     // One roster per room. Recompute changed rooms in original cat order to
     // avoid floating-point drift when undoing a move or rejecting a proposal.
     struct RoomCompetition {
@@ -82,9 +86,12 @@ public:
         const auto scoring_policy=s.with_stock_protection(p);
         wash=p.outcross_all7&&p.plan_all7_routes&&has_seven_founder(h)&&!s.competition.empty();
         dual=wash&&p.dual_all7&&!rules.prefer_higher_stats;
+        maintain=dual&&maintain_lines(p,h);
+        if(dual)pressure=lineage_pressure(p.lineage_target,s.residents,s.stock,s.demand);
+        const bool hold_risk=dual&&p.lineage_target>0&&s.discovery_holds.size()>=2;
         std::set<std::pair<std::string,std::string>> selected;
         const auto donors=dual?low_seven_ids(h):std::set<std::string>{};
-        bool squad=false;
+        bool squad=false,refill=false;
         if(dual){
             std::vector<SevenSource> pool;
             int ready=0;
@@ -97,6 +104,7 @@ public:
                 pool.push_back({c.id,seven_mask(c),int(*c.sex_code),*c.age,fit,!c.retired,donors.contains(c.id)});
             }
             squad=ready>=4;
+            refill=p.squad_first&&h.squad_seen&&ready<2&&!pressure;
             auto kin=[&](const auto& a,const auto& b){return s.kinship.at(a).at(b);};
             for(auto line:seven_lines(pool,kin))
                 selected.insert(std::minmax(pool[line.a].id,pool[line.b].id));
@@ -225,6 +233,26 @@ public:
                             e.all7*=1.+2.*low;
                             e.utility+=mass*(1./(1.+4.*e.risk)+3.*low)+(line?.12:0.)+.035*low;
                         }
+                        if(maintain||pressure){
+                            // Keep productive low-COI alternatives ahead of a repeated close cross.
+                            const double safe=k<.125?1.:k<.25?.42:.02;
+                            if(squad||pressure||(p.squad_first&&h.squad_seen&&!refill)){
+                                e.all7*=safe;
+                                e.utility+=mass*safe*(2.+continuity);
+                                e.exposure+=std::max(0.,k-.125)*1.5*(1.+forecast.direct);
+                            }
+                            if(refill&&k>=.25)e.all7*=.35;
+                            if(k<.125&&continuity)e.utility+=continuity*(.4+6.*mass);
+                            if(p.squad_first&&k<.125)e.utility+=mass*(1.+continuity);
+                            if(hold_risk&&(s.discovery_holds.contains(a)||s.discovery_holds.contains(b))){
+                                e.exposure+=10.;
+                                e.all7=0.;
+                            }
+                            if(pressure){
+                                const double cost=pressure==2?12.:1.5;
+                                e.exposure+=cost*(pressure==2?1.:1.-.9*safe);
+                            }
+                        }
                     }else if(wash){
                         const double k=s.kinship.at(a).at(b);
                         // While the adult stock is thin, keep productive routes
@@ -343,6 +371,12 @@ public:
             const auto& cache=room_cache[e.r];
             const auto& scores=choice[e.r];
             const double ab=scores[e.a*n+e.b],ba=scores[e.b*n+e.a];
+            // During a projected squeeze also count viable contacts directly.
+            // A crowded room must not look safe just because choice is diluted.
+            if(pressure==2&&ab>0&&ba>0)result.score[1]-=4.;
+            if(settings.discovery_holds.size()>=2&&policy.lineage_target>0&&dual&&
+               (settings.discovery_holds.contains(cats[e.a]->id)||settings.discovery_holds.contains(cats[e.b]->id))
+               &&ab>0&&ba>0)result.score[1]-=10.;
             if(ab>0&&ba>0)result.score[1]-=e.exposure*(ab/cache.totals[e.a]+ba/cache.totals[e.b])*
                 std::min(1.,ab*cache.comfort)*std::min(1.,ba*cache.comfort);
         }
@@ -389,6 +423,8 @@ public:
             if(details) result.pairs.push_back({{"parent_a",cats[e.a]->id},{"parent_b",cats[e.b]->id},{"room_id",settings.rooms[e.r].id},
                 {"allocated_profile",allocated<0?json(nullptr):json(policy.profiles[allocated].id)},
                 {"conditional_target_utility",e.utility},{"risk_proxy",e.risk},{"opportunity_weight",weight}});
+            if(details&&allocated>=0)
+                result.pairs.back()["allocated_target_lower"]=e.profiles[allocated];
             if(details&&route)result.pairs.back()["task_id"]=*route;
         }
         // Diminishing search utility for repeated opportunities toward one
@@ -397,7 +433,9 @@ public:
         for(unsigned k=0;k<policy.profiles.size();++k) {
             const auto& a=assets["profiles"][k];
             const auto required=(policy.profiles[k].minimum_breeders+1)/2;
-            result.score[0]-=required>profile_pairs[k]?required-profile_pairs[k]:0;
+            const auto gap=required>profile_pairs[k]?required-profile_pairs[k]:0;
+            result.unfilled+=gap;
+            result.score[0]-=gap;
             result.score[0]-=a["carrier_deficit"].get<double>()+a["breeder_deficit"].get<double>()+a["young_deficit"].get<double>();
         }
         result.score[3]=static_cast<double>(matched)-static_cast<double>(result.moves);
@@ -413,7 +451,7 @@ public:
             population[dest]=population.value(dest,0u)+1;
         }
         return {{"feasible",errors.empty()},{"violations",errors},{"score",e.score},{"moves",e.moves},
-            {"assignment",assignment},{"population",population},{"fixed_dead_occupancy",fixed},{"matched_pairs",e.pairs},{"opportunity_mass",e.opportunities},
+            {"assignment",assignment},{"population",population},{"fixed_dead_occupancy",fixed},{"matched_pairs",e.pairs},{"unfilled_pair_slots",e.unfilled},{"opportunity_mass",e.opportunities},
             {"retained_offspring_prediction",nullptr},{"potential_birth_prediction",nullptr}};
     }
 };
@@ -459,6 +497,18 @@ std::optional<json> order_room_moves(const json& moves,std::map<std::string,unsi
 PlannerSettings planner_settings(const json& snapshot,const json& input) {
     if(!input.at("rooms").is_array()) throw std::runtime_error("Planner rooms must be an array");
     PlannerSettings s;s.seed=bounded(input,"seed",1,2147483647);s.iterations=bounded(input,"iterations",2000,1000000);
+    if(snapshot.value("complete",false)&&snapshot.contains("cats")&&snapshot.at("cats").is_array()&&
+       snapshot.contains("food")&&snapshot.at("food").is_number_integer()){
+        for(const auto& c:snapshot.at("cats"))
+            if(c.contains("evolution_hold")&&c.value("alive",json(false))==true&&c.value("stray",json(true))==false)
+                s.discovery_holds.insert(c.at("id").get<std::string>());
+        const auto census=resident_census(snapshot);
+        if(census.at("ready")==true){
+            s.residents=census.at("population");
+            s.stock=snapshot.at("food");
+            s.demand=food_estimate(snapshot,census).at("estimated_daily");
+        }
+    }
     s.greedy_passes=bounded(input,"greedy_passes",3,100);s.top_k=bounded(input,"top_k",8,100000);
     if(!s.top_k) throw std::runtime_error("top_k must be positive");
     s.temperature=input.value("temperature",1.);s.cooling=input.value("cooling",.995);
@@ -544,6 +594,7 @@ json plan_rooms(const House& input,const Policy& policy,const RuleSet& rules,con
         {"executable_sha256",house.executable_sha256},{"seed",settings.seed},{"assets",search.assets},{"original",search.describe(search.original)},
         {"unknown_pair_room_combinations",search.unknown_pairs},{"competition_scoring",!settings.competition.empty()},
         {"adaptive_rooms",settings.adaptive_rooms},{"all7_outcross_active",search.wash},{"all7_dual_active",search.dual},
+        {"lineage_pressure",search.pressure},{"lineage_maintenance",search.maintain},
         {"score_layers",{"negative_recovery_deficits","weighted_target_utility","risk_adjusted_opportunities","matched_pairs_minus_moves"}},
         {"model_status","offline_uncalibrated_proxy"},{"birth_selection_status","unknown_pending_verified_selector"},
         {"notes",{"No calibrated birth rate, retained-offspring model, MC or finite-generation lookahead is claimed.",
@@ -554,6 +605,17 @@ json plan_rooms(const House& input,const Policy& policy,const RuleSet& rules,con
     json rooms=json::array();for(const auto& r:settings.rooms) rooms.push_back({{"id",r.id},{"role",r.role},{"capacity",r.capacity},
         {"safe",r.safe},{"breeding",r.breeding},{"pair_capacity",r.pair_capacity},{"stimulation",r.stimulation},{"exemption",r.exemption},{"evidence",r.evidence}});
     report["room_scenarios"]=rooms;
+    if(search.dual&&policy.lineage_target>0){
+        auto& budget=report["lineage_resources"];
+        budget={{"target",policy.lineage_target},{"residents",settings.residents},{"food",settings.stock},
+                {"discovery_holds",settings.discovery_holds.size()},
+                {"daily_demand",settings.demand},{"advisory_only",true}};
+        if(settings.demand>=0&&settings.stock>=0){
+            const auto three_days=3LL*settings.demand;
+            budget["three_day_food"]=three_days;
+            budget["shortfall"]=std::max(0LL,three_days-settings.stock);
+        }
+    }
     report["task_frontiers"]=settings.task_frontiers;
     Layout greedy=search.original;
     if(!search.violations(greedy).empty()&&!search.repair(greedy)) {
@@ -593,7 +655,19 @@ json plan_rooms(const House& input,const Policy& policy,const RuleSet& rules,con
         }
     };
     rebuild();
-    for(unsigned pass=0;pass<settings.greedy_passes;++pass) {
+    // Competition scoring commits one best neighbour per pass. A second
+    // independent target may need a new mate for a displaced pair. Re-evaluate
+    // the changed layout before annealing, keeping the original move budget.
+    const auto goals=std::count_if(policy.profiles.begin(),policy.profiles.end(),
+        [](const auto& p){return p.minimum_breeders>0;});
+    const unsigned coverage_limit=settings.greedy_passes&&settings.adaptive_rooms&&
+        !settings.competition.empty()&&goals>1?static_cast<unsigned>(std::min<std::ptrdiff_t>(goals+1,6)):0;
+    unsigned extra_passes=0;
+    for(unsigned pass=0;pass<std::max(settings.greedy_passes,coverage_limit);++pass) {
+        if(pass>=settings.greedy_passes){
+            if(!search.evaluate(greedy).unfilled)break;
+            ++extra_passes;
+        }
         bool improved=false;
         // With continuous choice weights even tiny denominator changes can improve
         // a score. Compare the whole neighbourhood before accepting a move.
@@ -675,6 +749,77 @@ json plan_rooms(const House& input,const Policy& policy,const RuleSet& rules,con
             {"execution_status","native_adapter_not_connected"},{"actions",actions},{"blocked_moves",pending},
             {"sequence_feasible",pending.empty()},{"sequence_note",pending.empty()?"Ordered under declared offline capacities":"Full-room cycle needs verified temporary capacity; no buffer is invented"}};
     };
+    // Optional manual refinement. The normal search chooses the actual parents.
+    // Never exchange an allocated cross or a task opportunity for another room.
+    if(settings.separate_mutations&&settings.adaptive_rooms&&settings.search_move_budget&&
+       !settings.competition.empty()&&nursery::goal_count(policy)>=2){
+        const auto& baseline=report.at("annealed").at("matched_pairs");
+        std::set<std::string> mutation_goals;
+        for(const auto& profile:policy.profiles)if(nursery::mutation_goal(profile))mutation_goals.insert(profile.id);
+        std::map<std::string,int> indices;
+        auto frozen=search.pinned;
+        for(int i=0;i<int(search.cats.size());++i){
+            const auto& c=*search.cats[i];
+            indices[c.id]=i;
+            if(settings.task_ids.contains(c.id)||settings.safe_ids.contains(c.id)||c.needs_care())frozen[i]=true;
+        }
+        std::vector<nursery::Pair> pairs;
+        std::set<std::string> active,occupied;
+        for(const auto& row:baseline){
+            const auto a=indices.at(row.at("parent_a").get<std::string>());
+            const auto b=indices.at(row.at("parent_b").get<std::string>());
+            const auto goal=row.at("allocated_profile").is_string()?row.at("allocated_profile").get<std::string>():"";
+            if(mutation_goals.contains(goal)){
+                active.insert(goal);occupied.insert(row.at("room_id").get<std::string>());
+                pairs.push_back({a,b,goal});
+            }else if(!goal.empty())frozen[a]=frozen[b]=true;
+        }
+        auto& info=report["mutation_rooms"];
+        info={{"goals",active.size()},{"before",occupied.size()},{"after",occupied.size()},{"changed",false}};
+        if(active.size()>=2&&occupied.size()<active.size()){
+            std::vector<nursery::Room> nurseries;
+            for(size_t r=0;r<settings.rooms.size();++r){
+                const auto& room=settings.rooms[r];
+                const auto it=settings.competition.find(room.id);
+                const bool breed=room.breeding&&room.safe&&room.pair_capacity&&it!=settings.competition.end();
+                nurseries.push_back({room.capacity,search.fixed_occupancy[r],breed?it->second.population:0u,
+                    breed?it->second.comfort:0.,breed,room.role=="manual",room.role=="storage"});
+            }
+            const auto weight=[&](int r,int a,int b){return search.choice[r][a*search.cats.size()+b];};
+            const auto allowed=[&](int i,int r){
+                const auto& options=search.allowed[i];
+                return (!frozen[i]||best[i]==r)&&std::find(options.begin(),options.end(),r)!=options.end();
+            };
+            const auto check=[&](const Layout& x){
+                if(!within_budget(x)||!search.violations(x).empty())return false;
+                for(size_t i=0;i<x.size();++i)if(frozen[i]&&x[i]!=best[i]&&x[i]!=search.original[i])return false;
+                std::set<int> distinct;
+                for(const auto& pair:pairs)distinct.insert(x[pair.a]);
+                if(distinct.size()<=occupied.size())return false;
+                // A locked-in route can stay in its original room instead of
+                // inheriting unrelated voluntary moves from the first search.
+                const auto candidate=search.evaluate(x,true);
+                for(const auto& old:baseline){
+                    if(old.at("allocated_profile").is_null()&&!old.contains("task_id"))continue;
+                    if(std::none_of(candidate.pairs.begin(),candidate.pairs.end(),[&](const json& row){
+                        return row.at("parent_a")==old.at("parent_a")&&row.at("parent_b")==old.at("parent_b")&&
+                            row.at("allocated_profile")==old.at("allocated_profile")&&
+                            row.value("task_id","")==old.value("task_id","");
+                    }))return false;
+                }
+                return preview(x).at("sequence_feasible")==true;
+            };
+            const auto refined=nursery::separate(nurseries,pairs,search.original,best,frozen,
+                initial.moves+*settings.search_move_budget,weight,allowed,check);
+            if(refined!=best){
+                best=refined;
+                std::set<int> distinct;
+                for(const auto& pair:pairs)distinct.insert(best[pair.a]);
+                info["after"]=distinct.size();info["changed"]=true;
+                report["annealed"]=search.describe(best);
+            }
+        }
+    }
     report["original"]["action_preview"]=preview(search.original);
     report["greedy"]["action_preview"]=preview(greedy);
     report["annealed"]["action_preview"]=preview(best);
@@ -690,7 +835,7 @@ json plan_rooms(const House& input,const Policy& policy,const RuleSet& rules,con
     }
     report["action_preview"]=report["annealed"]["action_preview"];
     report["search"]={{"iterations",settings.iterations},{"feasible_neighbors",valid},{"accepted",accepted},{"evaluations",evaluations},
-        {"initial_top_k",settings.top_k},{"final_top_k",k},{"expansions",expansions},
+        {"extra_coverage_passes",extra_passes},{"initial_top_k",settings.top_k},{"final_top_k",k},{"expansions",expansions},
         {"initialization_ms",std::chrono::duration<double,std::milli>(greedy_start-start).count()},
         {"greedy_ms",std::chrono::duration<double,std::milli>(annealing_start-greedy_start).count()},
         {"annealing_ms",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-annealing_start).count()},

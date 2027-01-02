@@ -73,12 +73,35 @@ json review_furniture_step(const json& s,const json& action,const std::set<strin
     } else grid.place(mask,x,y,0);
     const auto& special=a.at("special_effects");
     const bool cap=special==json::array({{{"id","RemoveKittenLimit"},{"value",1}}});
-    require(special.is_array()&&(special.empty()||cap),"Unsupported special effect");
+    // Only effects independently observable in the room snapshot may be changed.
+    // The effect list alone cannot authorize an unknown or multi-effect piece.
+    string field;
+    if(!special.empty()&&!cap){
+        require(special.is_array()&&special.size()==1&&special[0].at("value")==1&&
+                a.at("native_effect_multiplier")==1,"Unsupported special effect");
+        const auto type=a.at("type_id").get<string>(),effect=special[0].at("id").get<string>();
+        if(type=="special_sexed"&&effect=="PreventIncest")field="kinship_aversion";
+        if(type=="special_seahorse"&&effect=="AllowGayKittens")field="allow_gay_kittens";
+        if(type=="special_birthcontrol"&&effect=="PreventKittens")field="prevent_kittens";
+        if(type=="special_suppressoridol"&&effect=="BreedSuppression")field="breed_suppression";
+        require(!field.empty(),"Unsupported special effect");
+        const auto& birth=room.at("native_birth_rules");
+        if(field=="kinship_aversion")
+            require(birth.at("kinship_aversion_effect_enum")==39&&birth.at(field)==int(store),"Ambiguous aversion source");
+        else require(birth.at(field)==store,"Ambiguous room effect");
+        if(!store){
+            const bool suppress=field=="breed_suppression"||field=="prevent_kittens";
+            require(birth.at("prevent_kittens")==false&&birth.at("breed_suppression")==false&&
+                    (!suppress||(!birth.at("remove_kitten_limit").get<bool>()&&!birth.at("allow_gay_kittens").get<bool>()&&
+                                 birth.at("kinship_aversion")==0)),"Conflict with existing breeding furniture");
+        }
+    }
+    require(special.is_array(),"Missing effect list");
     const auto caps_in_room=std::count_if(s.at("furniture").begin(),s.at("furniture").end(),[&](const json& other) {
         return other.at("room_id")==rid&&other.at("special_effects")==special;
     });
     const bool exempt=room.at("native_birth_rules").at("remove_kitten_limit");
-    require(!cap||caps_in_room==int(store),"Multiple exemption sources");
+    require((!cap&&field.empty())||caps_in_room==int(store),"Multiple exemption sources");
     require(!cap||exempt==store,"Ambiguous exemption change");
     auto stats=room.at("base_attributes");
     const int sign=store?-1:1;
@@ -89,7 +112,7 @@ json review_furniture_step(const json& s,const json& action,const std::set<strin
     require(capacity>=s.at("food").get<double>(),"Intermediate food capacity too small");
     auto expected=locations(s);
     expected[id]={a.at("type_id"),store?"":rid,store?json(nullptr):xy};
-    return {{"action",action},{"locations",expected},{"room_stats",stats},{"grid",grid.terrain},
+    return {{"observed_effect",field},{"action",action},{"locations",expected},{"room_stats",stats},{"grid",grid.terrain},
         {"exempt",cap?!store:exempt},{"food_capacity",capacity},{"food",s.at("food")},
         {"appeal",s.at("global_appeal").get<double>()+delta("Appeal")},{"save_id",s.at("save_id")},
         {"day",s.at("day")},{"session_id",s.at("source").at("session_id")}};
@@ -99,6 +122,12 @@ void verify_furniture_step(const json& expected,const json& after) {
         after.at("save_id")==expected.at("save_id")&&after.at("day")==expected.at("day"),"Changed scene");
     require(locations(after)==expected.at("locations"),"Furniture locations differ");
     const auto& room=find(after.at("rooms"),"id",expected.at("action").at("room_id"));
+    const auto field=expected.value("observed_effect","");
+    if(!field.empty()){
+        const auto& value=room.at("native_birth_rules").at(field);
+        const bool placed=expected.at("action").at("kind")=="PlaceFurniture";
+        require(field=="kinship_aversion"?value==int(placed):value==placed,"Special effect not confirmed");
+    }
     require(room.at("geometry").at("collision_cells_raw")==expected.at("grid")&&
         room.at("native_birth_rules").at("remove_kitten_limit")==expected.at("exempt"),"Grid or exemption mismatch");
     for(const auto& [key,value]:expected.at("room_stats").items())

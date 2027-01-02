@@ -1,4 +1,5 @@
 #include "night_model.h"
+#include "mutation_rooms.h"
 #include "autohouse/population.h"
 #include "autohouse/food.h"
 #include "autohouse/expedition.h"
@@ -43,6 +44,8 @@ struct Scenario {
     unsigned admissions=0,refill_interval=0,refill=0;
     double hazard_per_health=0.,healing=0.;
     std::string strategy;
+    bool mutation_report=false,separate=false;
+    std::map<std::string,std::pair<std::string,std::string>> watched;
     // Departure before morning management, return after the last night away.
     std::map<unsigned,Counts> departures;
     json expedition_filters;
@@ -63,6 +66,17 @@ struct Scenario {
         if(!(hazard_per_health>=0&&hazard_per_health<=1&&healing>=0&&healing<=1))
             throw std::runtime_error("Invalid mortality or recovery assumption");
         strategy=in.value("strategy","daily");
+        separate=in.value("separate_mutations",false);
+        mutation_report=in.value("mutation_report",false);
+        if(in.contains("watch_pairs")){
+            if(!mutation_report||!in.at("watch_pairs").is_object())
+                throw std::runtime_error("watch_pairs requires mutation_report and a label-to-pair object");
+            for(const auto& [name,pair]:in.at("watch_pairs").items()){
+                if(name.empty()||!pair.is_array()||pair.size()!=2||pair[0]==pair[1])throw std::runtime_error("Invalid watched pair");
+                const auto a=pair[0].get<std::string>(),b=pair[1].get<std::string>();
+                watched.emplace(name,std::minmax(a,b));
+            }
+        }
         prioritize_stage_gaps=in.value("prioritize_stage_gaps",false);
         if(prioritize_stage_gaps&&strategy!="staged")
             throw std::runtime_error("Stage gap weighting requires the staged strategy");
@@ -201,6 +215,9 @@ struct World {
                 --count[cat.room_id];++count[dest.id];
             }
         }
+        for(const auto& [name,pair]:scene.watched)
+            if(!initial.contains(pair.first)||!initial.contains(pair.second))
+                throw std::runtime_error("Missing watched parent: "+name);
         if(templates.empty())throw std::runtime_error("No adult phenotype templates");
     }
     json admit(const json& snap,const PlannerSettings& settings) {
@@ -286,7 +303,7 @@ struct Route {
     double gain;
     std::string a,b,room,goal;
     unsigned moves;
-    bool parent_return;
+    bool parent_return,nursery=false;
 };
 struct Path {
     const World& w;
@@ -424,6 +441,112 @@ struct Path {
         const auto it=return_places.find(room);
         return it==return_places.end()?0:it->second;
     }
+    // Recompute donors each morning. Only achieved routes consume planning slots.
+    std::set<std::string> separate_mutations(unsigned day,const std::map<std::string,Goals>& donors,
+            Counts& slots,std::set<std::string>& assigned,std::vector<Route>& selected){
+        std::set<std::string> protected_pairs;
+        if(!w.scene.separate||nursery::goal_count(w.policy)<2||balanced>=w.scene.budget)return protected_pairs;
+        std::vector<Member*> members;
+        std::vector<nursery::Room> rooms;
+        std::vector<std::string> names;
+        std::map<std::string,int> indices,locations;
+        for(const auto& [id,r]:w.planning){
+            const auto& room=w.rooms.at(id);
+            locations[id]=static_cast<int>(names.size());
+            names.push_back(id);
+            const unsigned forecast=reserved.contains(id)?reserved.at(id):0;
+            rooms.push_back({r.capacity-std::min(r.capacity,forecast+returning_to(id)),0,room.observed_population,room.comfort,
+                r.breeding&&r.safe&&r.pair_capacity&&!room.prevent,r.role=="manual",r.role=="storage"});
+        }
+        nursery::Layout layout;
+        std::vector<bool> pinned,safe_only;
+        for(auto& [id,m]:pop){
+            indices[id]=static_cast<int>(members.size());
+            members.push_back(&m);
+            layout.push_back(locations.at(m.cat.room_id));
+            pinned.push_back(!m.adult()||m.cat.locked||w.locked.contains(id)||rooms[layout.back()].manual||
+                int(day)-m.last_move<=int(w.scene.cooldown));
+            safe_only.push_back(protected_stock(m));
+        }
+        const auto allowed=[&](int i,int r){
+            return r==layout[i]||(!pinned[i]&&!rooms[r].manual&&(!safe_only[i]||w.planning.at(names[r]).safe));
+        };
+        const auto weight=[&](int r,int i,int j){
+            const auto& a=*members[i];const auto& b=*members[j];
+            if(i==j||a.juvenile||b.juvenile||a.cat.alive!=true||b.cat.alive!=true)return 0.;
+            const double aversion=w.rooms.at(names[r]).aversion;
+            return a.cat.compatibility.at(b.cat.id)*(aversion==0.?1.:std::clamp(1.-aversion*
+                std::clamp((kin(a,b)-.03)*10.526315789473685,0.,1.),0.,1.));
+        };
+        std::vector<nursery::Pair> pairs;
+        for(size_t k=0;k<w.policy.profiles.size();++k){
+            const auto& g=w.policy.profiles[k];
+            if(!nursery::mutation_goal(g))continue;
+            const size_t required=g.skills.size()+g.passives.size()+
+                std::count_if(g.allowed.begin(),g.allowed.end(),[](const auto& ids){return !ids.empty();});
+            double best=0.;
+            int a=-1,b=-1;
+            for(const auto& [i,gi]:donors)if(!gi[k].empty()&&!protected_pairs.contains(i)){
+                for(const auto& [j,gj]:donors)if(i<j&&!gj[k].empty()&&!protected_pairs.contains(j)){
+                    size_t n=gi[k].size();
+                    for(const auto& t:gj[k])n+=!gi[k].contains(t.first);
+                    if(n!=required)continue;
+                    int u=indices.at(i),v=indices.at(j);
+                    const auto& x=pop.at(i);const auto& y=pop.at(j);
+                    if(rooms[layout[u]].manual||rooms[layout[v]].manual||kin(x,y)>w.scene.max_kin||
+                       !breeding_pair_in_policy(x.cat,y.cat,w.policy,w.assets))continue;
+                    const double score=x.cat.compatibility.at(j)*y.cat.compatibility.at(i)*
+                        std::min(1.,*x.cat.fertility**y.cat.fertility)/(1.+kin(x,y));
+                    if(score<=best)continue;
+                    for(int r=0;r<int(names.size());++r)
+                        if(rooms[r].breed&&allowed(u,r)&&allowed(v,r)&&
+                           beta_room_allows_birth(*x.cat.sex_code,*y.cat.sex_code,w.rooms.at(names[r]).allow_same_sex)){
+                            best=score;a=u;b=v;break;
+                        }
+                }
+            }
+            if(a<0)continue;
+            pairs.push_back({a,b,g.id});
+            protected_pairs.insert(members[a]->cat.id);
+            protected_pairs.insert(members[b]->cat.id);
+        }
+        protected_pairs.clear();
+        if(pairs.size()<2)return protected_pairs;
+        auto result=nursery::separate(rooms,pairs,layout,layout,pinned,w.scene.budget-balanced,weight,allowed,
+            [&](const auto& x){
+                Counts used;
+                for(const auto& pair:pairs)if(x[pair.a]==x[pair.b]&&rooms[x[pair.a]].breed){
+                    const auto& room=names[x[pair.a]];
+                    if(!beta_room_allows_birth(*members[pair.a]->cat.sex_code,*members[pair.b]->cat.sex_code,
+                        w.rooms.at(room).allow_same_sex)||++used[room]>w.planning.at(room).pair_capacity)return false;
+                }
+                return true;
+            });
+        std::vector<unsigned> counts(rooms.size());
+        for(int r:result)++counts[r];
+        for(const auto& p:pairs){
+            const int r=result[p.a];
+            const auto& id=names[r];
+            const auto& a=*members[p.a];
+            const auto& b=*members[p.b];
+            if(r!=result[p.b]||!rooms[r].breed||slots[id]>=w.planning.at(id).pair_capacity||
+                weight(r,p.a,p.b)<=0.||weight(r,p.b,p.a)<=0.||
+                !beta_room_allows_birth(*a.cat.sex_code,*b.cat.sex_code,w.rooms.at(id).allow_same_sex)||
+                rooms[r].comfort+.1*(double(std::max(4u,rooms[r].observed))-std::max(4u,counts[r]))<=1.e-8)continue;
+            ++slots[id];
+            assigned.insert(p.goal);
+            protected_pairs.insert(a.cat.id);
+            protected_pairs.insert(b.cat.id);
+            selected.push_back({0.,a.cat.id,b.cat.id,id,p.goal,
+                unsigned(layout[p.a]!=r)+unsigned(layout[p.b]!=r),false,true});
+        }
+        for(size_t i=0;i<layout.size();++i)if(layout[i]!=result[i]){
+            auto& member=*members[i];
+            member.cat.room_id=names[result[i]];member.last_move=day;
+            ++balanced;++totals["moves"];++totals["nursery_moves"];
+        }
+        return protected_pairs;
+    }
     json replan(unsigned day) {
         const bool alternate=w.scene.strategy!="daily";
         if(alternate)assess();
@@ -442,6 +565,11 @@ struct Path {
             for(size_t k=0;k<g.size();++k)if(!g[k].empty())++carriers[w.policy.profiles[k].id];
             if(alternate||std::any_of(g.begin(),g.end(),[](const auto& v){return !v.empty();}))donors.emplace(id,std::move(g));
         }
+        Counts slots;
+        std::set<std::string> assigned;
+        std::vector<Route> selected;
+        const auto reserved_pairs=separate_mutations(day,donors,slots,assigned,selected);
+        if(!reserved_pairs.empty())count=occupancy();
         std::set<std::string> surviving;
         if(w.scene.days>=30)for(const auto& [id,m]:pop)if(m.cat.alive==true)
             surviving.insert(m.definite.begin(),m.definite.end());
@@ -451,7 +579,7 @@ struct Path {
                 w.planning.at(c.cat.room_id).role!="manual"&&int(day)-c.last_move>int(w.scene.cooldown));
         };
         for(const auto& [a,targets]:donors)for(const auto& [b,other]:pop) {
-            if(a==b||!other.adult())continue;
+            if(a==b||!other.adult()||reserved_pairs.contains(a)||reserved_pairs.contains(b))continue;
             const auto& first=pop.at(a);const auto& x=first.cat;const auto& y=other.cat;
             if(!breeding_pair_in_policy(x,y,w.policy,w.assets))continue;
             const double related=kin(first,other);
@@ -497,7 +625,7 @@ struct Path {
                 std::string best;double best_score=0.,stay=0.;unsigned cost=0;
                 for(const auto& [id,r]:w.planning) {
                     const auto& room=w.rooms.at(id);
-                    if(!r.breeding||!r.safe||!r.pair_capacity||r.role=="manual"||room.prevent||
+                    if(!r.breeding||!r.safe||slots[id]>=r.pair_capacity||r.role=="manual"||room.prevent||
                        !beta_room_allows_birth(*x.sex_code,*y.sex_code,room.allow_same_sex))continue;
                     const unsigned move=(x.room_id!=id)+(y.room_id!=id);
                     if(move&&(balanced+move>w.scene.budget||count[id]+move+reserved[id]+returning_to(id)>r.capacity))continue;
@@ -525,9 +653,7 @@ struct Path {
             if(w.scene.prefer_parent&&a.parent_return!=b.parent_return)return a.parent_return;
             return a.gain>b.gain;
         });
-        std::set<std::string> used,assigned;
-        Counts slots;
-        json events=json::array();
+        std::set<std::string> used;
         unsigned moves=0;
         for(const auto& route:proposals) {
             const auto& r=w.planning.at(route.room);
@@ -540,6 +666,10 @@ struct Path {
                 if(c.cat.room_id==route.room)continue;
                 --count[c.cat.room_id];++count[r.id];c.cat.room_id=r.id;c.last_move=day;++moves;
             }
+            selected.push_back(route);
+        }
+        json events=json::array();
+        for(const auto& route:selected) {
             const auto& a=pop.at(route.a);const auto& b=pop.at(route.b);
             const auto k=std::find_if(w.policy.profiles.begin(),w.policy.profiles.end(),
                 [&](const Profile& p){return p.id==route.goal;})-w.policy.profiles.begin();
@@ -551,9 +681,10 @@ struct Path {
             const bool backcross=a.parents.contains(route.b)||b.parents.contains(route.a);
             totals["archived_kitten_routes"]+=archived;
             totals["intermediate_routes"]+=intermediate;totals["parent_backcross_routes"]+=backcross;
-            events.push_back({{"a",route.a},{"b",route.b},{"room",r.id},{"goal",route.goal},
+            events.push_back({{"a",route.a},{"b",route.b},{"room",route.room},{"goal",route.goal},
                 {"moves",route.moves},{"intermediate",intermediate},{"archived_kitten",archived},
                 {"parent_backcross",backcross},{"kinship",kin(a,b)}});
+            if(route.nursery)events.back()["nursery"]=true;
             if(w.scene.compare_purity&&!trial)
                 events.back()["target_slot_share"]=.5*(target_share(a,w.policy.profiles[k])+target_share(b,w.policy.profiles[k]));
             if(!trial)for(const auto& id:{route.a,route.b})if(donors.contains(id))
@@ -655,6 +786,7 @@ struct Path {
         }
         if(trial==0)kept.push_back({{"id",c.id},{"parents",m.parents},{"generation",m.generation},
             {"room",c.room_id},{"active",c.skills},{"passive",c.passives},{"coi",baby.native_coi}});
+        if(!trial&&w.scene.mutation_report)kept.back()["confirmed_profiles"]=m.definite;
         if(!trial&&m.visitor_line)kept.back()["visitor_line"]=true;
         if(!trial)for(const auto& part:raw.at("physical_parts"))if(part.at("slot")=="mouth")kept.back()["mouth"]=part;
         const auto id=c.id;pop.emplace(id,std::move(m));
@@ -773,6 +905,7 @@ struct Path {
         return removed;
     }
     bool advance(unsigned day,bool adaptive,bool follow_up) {
+        const unsigned prior_moves=w.scene.mutation_report?totals["moves"]:0;
         json travel;
         if(!departures.empty()) {
             if(departures.contains(day))for(const auto& [id,end]:departures.at(day)) {
@@ -809,6 +942,7 @@ struct Path {
         totals["exempt_cat_nights"]+=living-demand;
         stock-=demand;
         json routes=json::array();
+        if(!w.scene.managed)balanced=0;
         if(follow_up&&day>1)routes=replan(day);
         else if(adaptive&&w.first_moves) {
             // Later re-planning, if enabled, uses the same policy in both arms.
@@ -825,6 +959,56 @@ struct Path {
         const auto competitions=night::prepare(w.rooms,residents);
         const auto result=night::simulate(w.rooms,competitions,w.selection,w.rules,w.policy,w.assets,trial*w.scene.days+day-1,w.scene.seed,true);
         totals["candidates"]+=static_cast<unsigned>(result.children.size());
+        if(w.scene.mutation_report){
+            std::set<std::string> events;
+            for(const auto& child:result.children){
+                events.insert(child.candidate.event_id);
+                for(size_t i=0;i<w.policy.profiles.size();++i)if(child.in_policy&&child.lower[i]){
+                    const auto& id=w.policy.profiles[i].id;
+                    ++totals["generated/"+id];
+                    totals.try_emplace("first/generated/"+id,day);
+                }
+            }
+            // Follow the reselected parents as well as any fixed watch list.
+            std::set<std::string> route_rooms;
+            for(const auto& route:routes){
+                const auto goal=route.at("goal").get<std::string>();
+                route_rooms.insert(route.at("room").get<std::string>());
+                ++totals["planned/"+goal];
+                auto a=route.at("a").get<std::string>(),b=route.at("b").get<std::string>();
+                if(b<a)std::swap(a,b);
+                if(events.contains(json::array({a,b}).dump()))++totals["planned_birth_events/"+goal];
+            }
+            if(route_rooms.size()>1)++totals["multi_room_nights"];
+            std::set<std::string> watch_rooms;
+            for(const auto& [label,pair]:w.scene.watched){
+                const auto& [a,b]=pair;
+                if(!pop.contains(a)||!pop.contains(b)||!pop.at(a).adult()||!pop.at(b).adult())continue;
+                const auto& room=pop.at(a).cat.room_id;
+                if(room!=pop.at(b).cat.room_id)continue;
+                ++totals["together/"+label];
+                totals["occupancy/"+label]+=static_cast<unsigned>(residents.at(room).size());
+                const auto& x=pop.at(a).cat;
+                const auto& y=pop.at(b).cat;
+                const auto& model=w.rooms.at(room);
+                const auto& comp=competitions.at(room);
+                const auto index=[&](const Cat& cat){
+                    return std::find_if(comp.population.begin(),comp.population.end(),
+                        [&](const auto& resident){return resident.cat==&cat;})-comp.population.begin();
+                };
+                const auto i=index(x),j=index(y);
+                if(comp.comfort_factor>0&&!model.prevent&&*x.fertility>0&&*y.fertility>0&&
+                    beta_room_allows_birth(*x.sex_code,*y.sex_code,model.allow_same_sex)&&
+                    comp.scores.at(i).at(j)>0&&comp.scores.at(j).at(i)>0){
+                    ++totals["productive/"+label];watch_rooms.insert(room);
+                }
+                if(events.contains(json::array({a,b}).dump())){
+                    ++totals["birth_events/"+label];
+                    totals.try_emplace("first/birth_event/"+label,day);
+                }
+            }
+            if(watch_rooms.size()>1)++totals["separate_nights"];
+        }
         json kept=json::array();
         unsigned serial=0;
         Counts arrivals;
@@ -879,6 +1063,7 @@ struct Path {
         if(trial==0)trace.push_back({{"night",day},{"food",stock},{"food_demand",demand},{"food_exemptions",exemptions},{"population",pop.size()},{"routes",routes},
             {"candidates",result.children.size()},{"kept",kept},{"deaths",died},{"matured",matured},
             {"occupancy",counts},{"over_capacity",overflow}});
+        if(!trial&&w.scene.mutation_report)trace.back()["daily_moves"]=totals["moves"]-prior_moves;
         if(!trial&&!departures.empty()) {
             travel["fed"]=demand;
             trace.back()["expedition"]=std::move(travel);
@@ -911,6 +1096,10 @@ struct Path {
         out["coverage_lower"]=static_cast<unsigned>(hits.size());out["coverage_upper"]=static_cast<unsigned>(possible.size());
         std::set<std::string> low,high;
         for(const auto& [id,c]:pop)if(c.cat.alive==true) {
+            if(w.scene.mutation_report)for(const auto& goal:c.definite){
+                ++out["alive/"+goal];
+                if(c.adult())++out["mature/"+goal];
+            }
             low.insert(c.definite.begin(),c.definite.end());
             high.insert(c.possible.begin(),c.possible.end());
             ++out["living"];out["juveniles"]+=c.juvenile;
@@ -995,6 +1184,10 @@ json run(const World& world,const World* projection,bool follow_up,
             }
         }
         auto& branch=report[adaptive?"daily":"fixed"];
+        if(world.scene.mutation_report){
+            auto& metrics=branch["mutation_trials"]=json::array();
+            for(const auto& series:outcomes)metrics.push_back(series.at(world.scene.days));
+        }
         branch["first_path"]=std::move(trace);
         for(const auto& [day,window]:windows)branch[std::to_string(day)]=window.report(world.scene.trials);
     }
@@ -1024,6 +1217,8 @@ void validate_population_scenario(const json& config) { (void)Scenario(config); 
 nlohmann::json simulate_population(const nlohmann::json& snapshot,const Policy& policy,
     const PlannerSettings& settings,const RuleSet& rules,const nlohmann::json& config,const json* first_moves,const PopulationProjection* projection) {
     const Scenario scene(config);
+    if(scene.separate&&(first_moves||projection))
+        throw std::runtime_error("Mutation separation is limited to independent offline population trials");
     if(scene.compare_purity&&(first_moves||projection||std::none_of(policy.profiles.begin(),policy.profiles.end(),
             [](const Profile& p){return !p.skills.empty()||!p.passives.empty();})))
         throw std::runtime_error("Skill purity needs a standalone simulation with an active or passive skill target");

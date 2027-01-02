@@ -82,6 +82,64 @@ int main() try {
         check(path.size()==1&&path[0]["food"]==0&&path[0]["food_demand"]==2&&
               path[0]["food_exemptions"].size()==2,"feed before births and count each exemption once");
     }
+    {
+        auto house=s;
+        for(auto& cat:house["cats"])cat["room_id"]="A";
+        house["rooms"][0]["resident_count"]=4;
+        house["rooms"][1]["resident_count"]=0;
+        auto policy=p;
+        auto& goals=policy.profiles;
+        goals.resize(2);
+        goals[0].id="head";goals[0].skills.clear();goals[0].allowed[0]={"head:1"};
+        goals[1].id="body";goals[1].allowed[1]={"body:1"};
+        auto o=opts;
+        o["daily_moves"]=2;
+        o["mutation_report"]=true;
+        o["watch_pairs"]={{"one",{"A1","A0"}},{"two",{"B0","B1"}},{"blocked",{"A0","B0"}}};
+        const auto run=[&]{return simulate_population(house,policy,settings,r,o).at("branches");};
+        const auto standard=run();
+        o["separate_mutations"]=true;
+        const auto split=run();
+        check(split.at("fixed")==standard.at("fixed"),"separation must not change the fixed control");
+        const auto& fixed=split.at("fixed").at("mutation_trials")[0];
+        check(fixed.at("together/blocked")==14&&!fixed.contains("productive/blocked"),"same room alone cannot produce births");
+        const auto& daily=split.at("daily");
+        const auto& first=daily.at("first_path")[0];
+        check(first.at("routes").size()==2&&first.at("routes")[0].at("nursery")==true&&
+              first.at("routes")[0].at("room")!=first.at("routes")[1].at("room"),"two independent mutation rooms");
+        unsigned moved=0;
+        for(const auto& night:daily.at("first_path")){
+            const unsigned moves=night.at("daily_moves");
+            check(moves<=2,"combined daily budget");
+            moved+=moves;
+        }
+        check(moved==daily.at("mutation_trials")[0].at("moves"),"daily movement audit");
+        for(const auto& t:daily.at("mutation_trials")){
+            check(t.at("multi_room_nights")>=1&&t.at("planned_birth_events/head")>=1&&
+                  t.at("planned_birth_events/body")>=1,"reselected routes record actual events");
+            check(t.at("separate_nights")>=1&&t.at("nursery_moves")>=2&&t.at("moves").get<unsigned>()<=28,
+                  "bounded separation budget");
+            check(t.at("first/birth_event/one")==1&&t.at("first/birth_event/two")==1,
+                  "unordered pair labels and distinct birth events");
+        }
+        o["workers"]=2;
+        check(run()==split,"trial order independent of worker count");
+        o["daily_moves"]=1;
+        check(!run().at("daily").at("mutation_trials")[0].contains("nursery_moves"),"no half-pair move");
+        o["daily_moves"]=2;
+        settings.rooms[1].capacity=1;
+        check(!run().at("daily").at("mutation_trials")[0].contains("nursery_moves"),"no room for both parents");
+        settings.rooms[1].capacity=4;
+        settings.rooms[1].role="manual";
+        check(!run().at("daily").at("mutation_trials")[0].contains("nursery_moves"),"manual destination excluded");
+        settings.rooms[1].role="breeding";
+        policy.protected_ids={"A0","B0"};
+        check(!run().at("daily").at("mutation_trials")[0].contains("nursery_moves"),"locked parents stay put");
+        o["watch_pairs"]["one"]={"missing","A1"};
+        bool rejected=false;
+        try{run();}catch(const std::runtime_error&){rejected=true;}
+        check(rejected,"unknown watched identity");
+    }
     const auto a=simulate();
     {
         auto modest=s;

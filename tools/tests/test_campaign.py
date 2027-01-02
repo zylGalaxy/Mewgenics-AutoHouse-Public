@@ -64,6 +64,82 @@ class CampaignChecks(unittest.TestCase):
         m.receive()
         self.assertEqual(len(m.cats),limit)
 
+    def test_separate_adults_from_kitten_reserves(self):
+        base=Campaign(self.engine,self.cfg,'P6',28)
+        m=Campaign(self.engine,self.cfg,'P7',28)
+        self.assertEqual(base.run(14,True),m.run(14,True))
+        m.cats={f'sim/{i}':cat('Main',i%2,[7]*7,age=1 if i<4 else 3) for i in range(8)}
+        m.day=40
+        m.goals={'all7_born':30}
+        self.assertFalse(m.reserve_stock())
+        m.goals['squad_all7']=39
+        self.assertEqual(m.reserve_stock(),{f'sim/{i}' for i in range(4,8)})
+        m.cats['sim/4']['retired']=True
+        m.cats['sim/5']['injury']=1
+        self.assertEqual(m.reserve_stock(),{'sim/6','sim/7'})
+
+    def test_staged_regime_and_protection(self):
+        a=Campaign(self.engine,self.cfg,'P4',28)
+        b=Campaign(self.engine,self.cfg,'P6',28)
+        self.assertEqual(a.run(14,True),b.run(14,True))
+        b.cats={f'sim/{i}':cat('Main',i%2,[7]*7) for i in range(5)}
+        self.assertFalse(b.established())
+        b.goals['squad_all7']=14
+        self.assertTrue(b.established())
+        b.cats['sim/0']['held']=True
+        self.assertFalse(b.confirm_redundant)
+        self.assertTrue(b.precious('sim/0'))
+        b.goals.clear()
+        b.cats['sim/1']['held']=True
+        self.assertTrue(b.established())
+
+    def test_strict_reserves_do_not_consume_the_only_squad(self):
+        m=Campaign(self.engine,self.cfg,'P7',91)
+        m.cats={f'sim/{i}':cat('Main',i%2,[7]*7) for i in range(4)}
+        m.day=10
+        m.events=[]
+        m.goals.update(all7_born=4,squad_all7=9)
+        m.strict_stock=True
+        m.adventure(False)
+        self.assertIn(['reserve_shortage',0],m.events)
+        self.assertEqual(m.total['departures'],0)
+        self.assertTrue(all(not x['retired'] for x in m.cats.values()))
+        m.day=m.next_trip
+        m.retry_shortage=True
+        m.adventure(False)
+        self.assertEqual(m.next_trip,m.day+1)
+        self.assertEqual(m.total['departures'],0)
+
+    def test_adult_floor_leaves_replacements_for_next_trip(self):
+        m=Campaign(self.engine,self.cfg,'P7',91)
+        m.day=15
+        m.events=[]
+        m.goals.update(all7_born=3,squad_all7=11)
+        m.cats={f'sim/{i}':cat('Main',i%2,[7 if i<4 else 4]*7) for i in range(8)}
+        m.adventure(False)
+        trip=next(e for e in m.events if e[0]=='trip')
+        self.assertEqual(set(trip[1]),{f'sim/{i}' for i in range(4,8)})
+        self.assertTrue(all(not m.cats[f'sim/{i}']['retired'] for i in range(4)))
+
+    def test_resources_pre_hit_and_reserve(self):
+        a=Campaign(self.engine,self.cfg,'P4',9)
+        b=Campaign(self.engine,self.cfg,'P5',9)
+        self.assertEqual(a.run(14,True),b.run(14,True))
+        for m in (a,b):
+            m.open={'Jack'}
+            m.day=30
+            m.goals['all7_born']=29
+            m.cats={f'sim/{i}':cat('Main',i%2,[7]*7) for i in range(14)}
+            m.coins,m.food=25,50
+            m.goals.pop('shop',None)
+            m.purchase()
+        self.assertEqual((a.coins,b.coins),(5,25))
+        b.open={'Tracy'}
+        b.food=28
+        b.purchase()
+        self.assertGreater(b.food,28)
+        self.assertEqual(b.food-28,2*(25-b.coins))
+
     def test_outcross_starts_after_retention(self):
         a=Campaign(self.engine,self.cfg,'D',9)
         b=Campaign(self.engine,self.cfg,'P3',9)

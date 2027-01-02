@@ -15,6 +15,9 @@ std::map<std::string,std::string> read_placed_pickups(std::uintptr_t base, std::
 // Small change detector only. Never authorizes an action or replaces a full observation.
 std::vector<std::uint64_t> house_activity(std::uintptr_t base,std::uintptr_t house,bool placement);
 nlohmann::json read_live_house_cats(std::uintptr_t game_base, std::uintptr_t house);
+// Short-lived projection for a reviewed individual transfer. Never publish as a full snapshot.
+nlohmann::json observe_transfer(std::uintptr_t base,std::uintptr_t house,const nlohmann::json& published,
+    const std::string& target_id,bool readback);
 enum class CardAction { Open, VerifySelected };
 void house_card(std::uintptr_t base,std::uintptr_t house,
     const nlohmann::json& candidate,std::int64_t day,bool boxed,CardAction action);

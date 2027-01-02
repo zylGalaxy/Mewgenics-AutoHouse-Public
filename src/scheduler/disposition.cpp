@@ -107,7 +107,9 @@ json evaluate(const json& snapshot,const json& policy_input,const json& task_inp
     auto house=house_from_json(snapshot);
     if(managed)for(auto& c:house.cats)c.managed=c.managed&&managed->contains(c.room_id);
     const auto policy=policy_from_json(policy_input);
-    const auto bridges=policy.protect_all7_routes?seven_reserve(house,snapshot,policy.outcross_all7,policy.dual_all7):std::set<std::string>{};
+    std::set<std::string> roster;
+    const auto bridges=policy.protect_all7_routes?seven_stock(house,snapshot,policy,roster):std::set<std::string>{};
+    const bool need_backups=need_squad_replacements(house,policy,roster.size());
     const auto tasks=update_tasks(house,policy,task_input);const auto protected_tasks=task_protection(tasks);
     const auto tracker=snapshot.value("runtime_task_tracking",json::object());
     const bool runtime_scoped=tracker.value("in_scope",false);
@@ -122,6 +124,7 @@ json evaluate(const json& snapshot,const json& policy_input,const json& task_inp
             std::none_of(snapshot.at("rooms").begin(),snapshot.at("rooms").end(),[&](const json& r){return r.at("id")==c.room_id;}))
             reason="auxiliary_or_adventure_location";
         else if(raw.contains("evolution_hold"))reason="evolution_review";
+        else if(roster.contains(c.id))reason="all7_squad";
         else if(bridges.contains(c.id))reason="all7_bridge";
         else if(c.disposal_blocked&&raw.value("collection_guard","")!="long_term_breeding")reason=raw.value("collection_guard","collection");
         else if(runtime_scoped&&!tracker.value("ready",false))reason="runtime_task_protection_unavailable";
@@ -140,6 +143,7 @@ json evaluate(const json& snapshot,const json& policy_input,const json& task_inp
             !c.skills_known||!c.passives_known)reason="unknown_selection_input";
         else if(c.disposal_blocked&&c.breeding_eligible!=true)reason="breeding_temporarily_unavailable";
         else if(lineage_donor(house,c,raw,policy))reason="native_low_kinship_donor";
+        else if(need_backups)reason="squad_replacement";
         else if(!policy.allows_live_discard(c.breeding_type))reason="advanced_discard_policy_disabled";
         if(reason.empty()&&c.disposal_blocked)reason="long_term_review";
         decisions.push_back({{"cat_id",c.id},{"eligible",reason.empty()},{"reason",reason}});

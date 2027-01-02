@@ -1,4 +1,5 @@
 #include "autohouse/evolution.h"
+#include "autohouse/all7_routes.h"
 #include "autohouse/food.h"
 #include "autohouse/husbandry.h"
 #include <algorithm>
@@ -249,12 +250,44 @@ json exploration_plan(const House& h,const Policy& policy,const PlannerSettings&
         if(dest.empty()){blocked[id]="no_safe_vacancy";continue;}
         suggest(id,dest,priority==0?"care":priority==1?"safeguard":"rotate");
     }
+    // Repeated protection of the same discovery can outrun the available
+    // places. Keep every hold and every safety evacuation. Only separate
+    // otherwise movable duplicates when there is a genuinely safer vacancy.
+    const bool manage=policy.lineage_target>0&&policy.outcross_all7&&has_seven_founder(h);
+    IDs duplicate;
+    if(manage)for(const auto& [part,ids]:holders){
+        IDs copies;
+        for(const auto& id:ids)if(holds.contains(id)&&holds.at(id).at("parts").get<IDs>().contains(part))
+            copies.insert(id);
+        if(copies.size()>=2)duplicate.insert(copies.begin(),copies.end());
+    }
+    auto contacts=[&](const string& id,const Room& room){
+        int risk=0;
+        if(!room.prevent)for(const auto& [other,room_id]:placed){
+            if(other==id||room_id!=room.id||cats.at(other)->alive!=true)continue;
+            if(ordinary_pair(*cats.at(id),*cats.at(other),true)!=false)
+                risk+=duplicate.contains(other)?10:1;
+        }
+        return risk;
+    };
+    if(mode!="observe"&&mode!="extract"&&blocked.empty())for(const auto& id:duplicate){
+        if(immovable.contains(id)||moved.contains(id)||int(moves.size())>=budget||
+           holds.at(id).value("review_unknown",false))continue;
+        int risk=contacts(id,rooms.at(placed.at(id)));
+        string dest;
+        for(const auto& [key,room]:rooms)if(available(id,room)){
+            const int next=contacts(id,room);
+            if(next<risk){dest=key;risk=next;}
+        }
+        if(!dest.empty())suggest(id,dest,"separate_backups");
+    }
     const bool low=env.value("shortage",false);
     if(mode!="observe"&&mode!="extract"&&opt.value("breed_after_safety",true)&&blocked.empty()&&!low)
         for(const auto& [id,status]:lineages.items()){
             if(status.at("status")!="maintain"||immovable.contains(id)||moved.contains(id)||
                holds.at(id).value("review_unknown",false)||int(moves.size())>=budget)continue;
             for(const auto& [part,trait]:status.at("traits").items()){
+                if(duplicate.contains(id)&&holders.at(part).size()>=2)continue;
                 const string mate=trait.at("mate");
                 if(mate.empty()||moved.contains(mate)||trait.at("backed_up")==true||
                    !holders.at(part).contains(id))continue;
@@ -268,7 +301,7 @@ json exploration_plan(const House& h,const Policy& policy,const PlannerSettings&
     const int cap=limit(opt,"room_limit",512);
     map<string,int> added;
     IDs used;
-    if(mode!="observe"&&mode!="extract")for(int pass=0;pass<max(1,max_new);++pass){
+    if(mode!="observe"&&mode!="extract"&&duplicate.empty())for(int pass=0;pass<max(1,max_new);++pass){
         Option best;
         for(const auto& [id,ptr]:cats){
             auto& row=rows.at(id);auto& reasons=row["reasons"];
@@ -332,6 +365,47 @@ json exploration_plan(const House& h,const Policy& policy,const PlannerSettings&
     }
     json result={{"rows",rows},{"moves",moves},{"blocked",blocked},{"lineages",lineages},{"rooms",json::object()},
         {"game_writes",false},{"execution_eligible",false},{"day",h.day},{"mode",mode},{"paused",paused}};
+    // Diagnostic only. Removing a discovery hold requires the player's normal
+    // per-identity review. No lock change or disposal is emitted here.
+    if(policy.squad_first&&!paused&&settings.residents>=policy.lineage_target+5&&
+       duplicate.size()>=size_t(policy.lineage_target)){
+        json queue=json::array();
+        // A larger list is still read-only. Each hold requires separate review.
+        const bool urgent=policy.sustain_squad&&settings.residents>=2*policy.lineage_target&&
+            settings.stock>=0&&settings.demand>settings.stock;
+        const size_t review_limit=urgent?16:8;
+        IDs reserved,offered;
+        for(const auto& id:duplicate){
+            const auto& item=holds.at(id);
+            const auto& c=*cats.at(id);
+            if(immovable.contains(id)||reserved.contains(id)||item.value("retained",false)||
+               item.value("review_unknown",false)||c.needs_care()||!available_donor(c)||
+               !rows.at(id).at("asymmetric").empty()||
+               item.at("parts").size()!=1)continue;
+            const auto key=item.at("parts").front().get<string>();
+            const auto& info=lineages.at(id).at("traits").at(key);
+            if(info.at("backed_up")!=true||!info.at("stable").get<IDs>().contains(id))continue;
+            int count[2]={};
+            IDs backups;
+            for(const auto& other:info.at("stable").get<IDs>()){
+                const auto& b=*cats.at(other);
+                if(other==id||!holds.contains(other)||!b.sex_code||*b.sex_code>=2||
+                   holds.at(other).value("review_unknown",false)||!b.disorders_known||!b.disorders.empty()||
+                   offered.contains(other))continue;
+                if(count[*b.sex_code]++<2)backups.insert(other);
+            }
+            bool compatible=false;
+            for(const auto& x:backups)for(const auto& y:backups)
+                if(x!=y&&ordinary_pair(*cats.at(x),*cats.at(y),true)==true&&
+                   cats.at(x)->compatibility.contains(y)&&cats.at(y)->compatibility.contains(x))compatible=true;
+            if(backups.size()!=4||!compatible)continue;
+            reserved.insert(backups.begin(),backups.end());
+            offered.insert(id);
+            queue.push_back({{"id",id},{"trait",key},{"backups",backups},{"other_unknown",rows.at(id).at("unknown")}});
+            if(queue.size()>=review_limit)break;
+        }
+        result["overload_review"]=queue;
+    }
     for(const auto& [id,r]:rooms)result["rooms"][id]={{"role",r.role},{"evolution",r.evolution},{"health",r.health},
         {"comfort_after",r.effective()},{"population_after",r.count},{"reserved",r.reserved},{"fight",r.fight},{"safe",r.safe_at(0)}};
     return result;
@@ -369,6 +443,15 @@ json evolution_review(const json& s,const DailyPlanConfig& cfg,const json& state
         }
     }
     auto result=exploration_plan(h,cfg.policy,settings,env,opt);
+    if(cfg.policy.lineage_target>0&&has_seven_founder(h)){
+        const int demand=food_estimate(s,census).at("estimated_daily");
+        const int population=census.at("population");
+        const int stock=s.value("food",-1);
+        result["resource_review"]={{"target",cfg.policy.lineage_target},{"population",population},
+            {"stock",stock},{"demand",demand},{"holds",state.at("holds").size()},
+            {"required",!census.at("ready").get<bool>()||stock<0||stock<2LL*demand||
+                population>=cfg.policy.lineage_target+3||state.at("holds").size()>=size_t(cfg.policy.lineage_target)}};
+    }
     result["scope"]={{"day",h.day},{"save_id",h.save_id},{"state_version",s.at("state_version")},
         {"session_id",s.at("source").at("session_id")},{"revision",state.at("revision")}};
     result["recent"]=s.value("evolution",json::object()).value("recent",json::array());

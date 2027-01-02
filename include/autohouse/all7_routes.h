@@ -15,6 +15,23 @@ inline int seven_mask(const Cat& c){
     return mask;
 }
 struct SevenSource {std::string id;int mask,sex,age;bool fit;bool fresh=true,low=false;};
+inline bool ready_squad(const House& h){
+    return std::count_if(h.cats.begin(),h.cats.end(),[](const Cat& c){
+        return c.managed&&c.housed()&&!c.stray&&c.alive==true&&c.kitten==false&&!c.retired&&
+               !c.locked&&c.injured==false&&c.disorders_known&&c.disorders.empty()&&seven_mask(c)==127;
+    })>=4;
+}
+inline bool maintain_lines(const Policy& policy,const House& h){
+    if(policy.lineage_target<=0)return false;
+    if(!policy.squad_first)return true;
+    if(h.squad_seen||ready_squad(h))return true;
+    int living=0,held=0;
+    for(const auto& c:h.cats)if(c.alive==true&&!c.stray){
+        ++living;
+        held+=c.disposal_blocked;
+    }
+    return living>=policy.lineage_target+8||held>=2;
+}
 inline std::set<std::string> low_seven_ids(const House& h){
     std::set<std::string> low;
     for(const auto& entry:h.pedigree){
@@ -32,6 +49,14 @@ inline bool has_seven_founder(const House& h){
 // if every pair is related; no change to actual fertility or inheritance.
 inline double outcross_weight(double k){
     return k<.125?1.-2.*k:.12*std::exp(-10.*(k-.125));
+}
+
+// Reserve room for a litter. This is a soft planning penalty only.
+inline int lineage_pressure(int target,int residents,int food,int demand){
+    if(target<=0)return 0;
+    if(residents<0||food<0||demand<0)return 1;
+    if(residents>=target+5||food<demand)return 2;
+    return residents>=target+3||(residents>=target&&food<2LL*demand+2);
 }
 
 struct SevenLine {size_t a,b; double score;};
@@ -78,7 +103,9 @@ std::vector<SevenLine> seven_lines(const std::vector<SevenSource>& pool,Kin kin)
 // Two disjoint reservations, including next-day candidates. Not an authorization
 // to breed or to remove any unreserved cat.
 template<class Kin>
-std::set<std::string> seven_reserve(const std::vector<SevenSource>& pool,Kin kin,bool wash=false,bool dual=false){
+std::set<std::string> seven_reserve(const std::vector<SevenSource>& pool,Kin kin,bool wash=false,bool dual=false,bool sustain=false,int renewal_target=0,
+                                    std::set<std::string>* roster=nullptr){
+    if(roster)roster->clear();
     std::set<std::string> result;
     if(wash&&dual){
         for(auto line:seven_lines(pool,kin)){
@@ -87,10 +114,48 @@ std::set<std::string> seven_reserve(const std::vector<SevenSource>& pool,Kin kin
         // Hold a small squad through maturation. Existing line members count too.
         std::vector<const SevenSource*> squad;
         for(const auto& x:pool)if(x.mask==127&&x.fit&&x.fresh)squad.push_back(&x);
-        std::stable_sort(squad.begin(),squad.end(),[](auto a,auto b){
+        const bool renew=renewal_target>0;
+        const bool crisis=renew&&pool.size()>=2u*unsigned(renewal_target);
+        std::stable_sort(squad.begin(),squad.end(),[crisis](auto a,auto b){
+            if(crisis&&(a->age>=2)!=(b->age>=2))return a->age>=2;
             return a->low!=b->low?a->low:a->age<b->age;
         });
         for(size_t i=0;i<std::min<size_t>(4,squad.size());++i)result.insert(squad[i]->id);
+        if(renew&&sustain&&!crisis){
+            // Kittens can replace adults only tomorrow. Keep an adult through
+            // the expedition window when the four youngest include kittens.
+            int adults=0;
+            for(const auto* c:squad)if(c->age>=2&&result.contains(c->id))++adults;
+            for(const auto* c:squad)if(adults<4&&c->age>=2&&!result.contains(c->id)){
+                result.insert(c->id);
+                break;
+            }
+        }
+        // Keep the adult floor separate from tomorrow's litter. Never count a
+        // kitten or a retired breeder towards the four currently ready cats.
+        if(roster&&renew&&sustain&&!crisis){
+            for(const auto* c:squad)if(c->age>=2&&roster->size()<4)roster->insert(c->id);
+            result.insert(roster->begin(),roster->end());
+        }
+        // After establishing two founders, keep complementary young outcrosses.
+        for(int slot=0;sustain&&squad.size()>=2&&slot<(renew?2:1);++slot){
+            double best=-1.;
+            const SevenSource* bridge=nullptr;
+            for(const auto& x:pool){
+                const auto count=std::popcount(unsigned(x.mask));
+                if(!x.fit||!x.low||x.age>6||count<4||count==7||result.contains(x.id))continue;
+                for(const auto& y:pool){
+                    if(x.sex==y.sex||(x.mask|y.mask)!=127)continue;
+                    const double k=kin(x.id,y.id);
+                    if(!(k>=0.&&k<.125))continue;
+                    const double score=count+std::popcount(unsigned(x.mask&y.mask))-6.*k-.1*x.age+
+                        (renew&&y.mask==127&&y.low?2.:0.);
+                    if(score>best){best=score;bridge=&x;}
+                }
+            }
+            if(!bridge)break;
+            result.insert(bridge->id);
+        }
         if(!result.empty())return result;
     }
     for(int pass=0;pass<2;++pass){
@@ -119,7 +184,8 @@ std::set<std::string> seven_reserve(const std::vector<SevenSource>& pool,Kin kin
     return result;
 }
 
-inline std::set<std::string> seven_reserve(const House& h,const nlohmann::json& snapshot,bool wash=false,bool dual=false){
+inline std::set<std::string> seven_reserve(const House& h,const nlohmann::json& snapshot,bool wash=false,bool dual=false,bool sustain=false,int renewal_target=0,
+                                           std::set<std::string>* roster=nullptr){
     std::vector<SevenSource> pool;
     std::map<std::string,const nlohmann::json*> rows;
     wash=wash&&has_seven_founder(h);
@@ -132,11 +198,29 @@ inline std::set<std::string> seven_reserve(const House& h,const nlohmann::json& 
         const auto& row=*rows.at(a);
         return row.contains("native_pair_kinship")?row.at("native_pair_kinship").value(b,1.):1.;
     };
-    auto result=seven_reserve(pool,lookup,wash,dual);
+    auto result=seven_reserve(pool,lookup,wash,dual,sustain,renewal_target,roster);
     if(wash&&result.empty()){
         for(const auto& x:pool)if(x.mask==127)result.insert(x.id);
     }
     return result;
+}
+
+inline std::set<std::string> seven_stock(const House& h,const nlohmann::json& snapshot,const Policy& policy,
+                                         std::set<std::string>& roster){
+    roster.clear();
+    return seven_reserve(h,snapshot,policy.outcross_all7,policy.dual_all7,maintain_lines(policy,h),
+                         policy.squad_first?policy.lineage_target:0,
+                         policy.sustain_squad&&(h.squad_seen||ready_squad(h))?&roster:nullptr);
+}
+
+inline bool need_squad_replacements(const House& h,const Policy& policy,size_t roster){
+    if(!policy.sustain_squad||!roster)return false;
+    int living=0,fresh=0;
+    for(const auto& c:h.cats)if(c.alive==true&&!c.stray){
+        ++living;
+        if(c.managed&&c.housed()&&!c.retired&&!c.locked&&!c.disposal_blocked)++fresh;
+    }
+    return living<=policy.lineage_target+4&&fresh<=std::min(policy.lineage_target,4+int(roster));
 }
 
 // Exact distribution of the child's max-stat mask conditional on birth.

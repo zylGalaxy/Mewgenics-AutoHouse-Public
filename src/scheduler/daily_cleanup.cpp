@@ -60,18 +60,24 @@ json prepare_daily_cleanup(const DailyCleanupConfig& config, const json& journal
         return nullptr;
     const auto tracking = snapshot.value("runtime_task_tracking", json::object());
     std::set<std::string> protected_ids;
-    std::optional<std::set<std::string>> managed_rooms;
+    // A manual room opts out of relocation, not sanitation. Explicit lists still
+    // limit cleanup to the declared rooms; do not infer scope from an empty list.
+    std::optional<std::set<std::string>> cleanup_rooms;
     if (plan) {
         const auto settings = planner_settings(snapshot, plan->planner);
-        managed_rooms = settings.managed_rooms();
         protected_ids = settings.with_stock_protection(plan->policy).protected_ids;
+        if (!config.whole_house) {
+            cleanup_rooms.emplace();
+            for(const auto& room:settings.rooms)cleanup_rooms->insert(room.id);
+        }
     }
     if(!config.room_scope.is_null()){
-        const auto declared=planner_settings(snapshot,config.room_scope).managed_rooms();
-        if(!managed_rooms)managed_rooms=declared;
-        else std::erase_if(*managed_rooms,[&](const auto& room){return !declared.contains(room);});
+        (void)planner_settings(snapshot,config.room_scope);
+        cleanup_rooms.emplace();
+        for(const auto& room:config.room_scope.at("rooms"))
+            cleanup_rooms->insert(room.at("id").get<std::string>());
     }
-    if(!managed_rooms&&!config.whole_house&&(config.dead||config.poop))return nullptr;
+    if(!cleanup_rooms&&!config.whole_house&&(config.dead||config.poop))return nullptr;
     const bool tracked = tracking.value("in_scope", false);
     if (tracked && tracking.value("ready", false)) {
         const auto tasks = tracking.at("protected_ids").get<std::set<std::string>>();
@@ -99,7 +105,7 @@ json prepare_daily_cleanup(const DailyCleanupConfig& config, const json& journal
         }
     }
     const bool interrupted=snapshot.contains("expedition_recovery")||snapshot.value("assembling",false);
-    auto actions = cleanup_actions(snapshot, config.dead&&!interrupted, config.poop, managed_rooms);
+    auto actions = cleanup_actions(snapshot, config.dead&&!interrupted, config.poop, cleanup_rooms);
     actions.erase(std::remove_if(actions.begin(), actions.end(), [&](const json& action) {
         return action.at("kind") == "TrashDeadCat" && protected_ids.contains(action.at("subject_id").get<std::string>());
     }), actions.end());

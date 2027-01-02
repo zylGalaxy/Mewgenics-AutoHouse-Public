@@ -786,7 +786,7 @@ nlohmann::json read_live_house_cats(std::uintptr_t base, std::uintptr_t house) {
         {"scene_cat_count", scene_count}, {"complete", false}, {"planning_ready", false},
         {"stray_cat_ids", strays}, {"inventory_furniture_instance_ids", inventory}, {"auxiliary_locations", auxiliary},
         {"stray_classification_source", "outside location and native resident-history flag; HousePipe is pending delivery"},
-        {"validation_limits", {"Stray classification follows native location/ownership paths.",
+        {"validation_limits", {"Stray classification follows native location/ownership paths; operation acceptance evidence is recorded separately in M1_PROGRESS.md.",
             "Unknown founders remain unconfirmed; native stored coefficients follow the game model, not proven biological relatedness.",
             "Raw grid cell codes and effect expressions are preserved; native placement execution is not part of M0."}},
         {"pedigree_metadata", lineage.at("metadata")},
@@ -1227,6 +1227,61 @@ json expedition_geometry(std::uintptr_t base,std::uintptr_t house,bool inspect_b
     }catch(const std::exception& e){
         result["expedition_box"]={{"consistent",false},{"transfer_enabled",false},{"error",e.what()}};
     }
+    return result;
+}
+
+json observe_transfer(std::uintptr_t base,std::uintptr_t house,const json& published,
+        const std::string& target_id,bool readback) {
+    const auto director=read<std::uintptr_t>(base+target::rva::director_slot);
+    if(published.at("complete")!=true||published.at("save_id")!=test_food_save||
+       text(director+0x548)!=test_food_save||read<std::int64_t>(director+0x580)!=published.at("day")||
+       published.at("collection").at("ready")!=true||published.at("runtime_task_tracking").at("ready")!=true)
+        throw std::runtime_error("Refresh house before selection");
+    const auto scene=pool_scene(base,house);
+    const auto loaded=loaded_cats(read<std::uintptr_t>(director+0x598));
+    json result={{"transfer_projection",true},{"cats",json::array()},{"rooms",json::array()}};
+    for(auto k:{"source","game_build_id","day","save_id","house_scene_ready","runtime_task_tracking","collection"})
+        result[k]=published.at(k);
+    for(const auto& [id,_]:scene.grids)result["rooms"].push_back({{"id",id}});
+    if(scene.cats.size()!=published.at("cats").size()||!scene.cats.contains(target_id))
+        throw std::runtime_error("Changed residents");
+    for(const auto& previous:published.at("cats")){
+        const auto id=previous.at("id").get<std::string>();
+        const auto component=scene.cats.at(id);
+        const auto key=read<std::uint64_t>(component+0x80);
+        const auto data=loaded.at(key);
+        const auto flags=read<std::uint64_t>(data+0xbf8);
+        const bool alive=read<std::uint8_t>(data+0x7ac)==0;
+        if(read<std::uint64_t>(data+0xc48)!=key||previous.at("native_id64")!=std::to_string(read<std::uint64_t>(data))||
+           previous.at("alive")!=alive||previous.at("native_resident_history")!=bool(flags&1))
+            throw std::runtime_error("Resident identity or liveness changed");
+        const auto room=read<std::uintptr_t>(component+0xe8);
+        const auto vt=room?read<std::uintptr_t>(room):0;
+        if(room&&vt!=base+target::vtable::FurnitureGrid&&vt!=base+target::vtable::ButchBox&&vt!=base+target::vtable::HousePipe)
+            throw std::runtime_error("Unexpected residence");
+        const auto where=room?json(text(room+0x40)):json(nullptr);
+        json c={{"id",id},{"native_id64",previous.at("native_id64")},{"alive",alive},{"room_id",where},
+            {"native_resident_history",bool(flags&1)},{"stray",!room&&!(flags&1)},{"in_adventure_box",room==scene.adventure_box},
+            {"location_kind",!room?"outside_or_unassigned":where=="HousePipe"?"pending_delivery":"room"}};
+        for(auto k:{"user_protected","locked","evolution_hold"})if(previous.contains(k))c[k]=previous.at(k);
+        if(id==target_id&&!readback){
+            auto facts=cat(base,key,data);
+            for(auto k:{"physical_parts","active_skill_slots","passive_slots","disorder_slots","base_stats","injury_counts",
+                        "is_kitten","injured","retired","breeding_eligible","equipment_slots"}){
+                if(facts.at(k)!=previous.at(k))throw std::runtime_error("Candidate changed; refresh");
+                c[k]=std::move(facts.at(k));
+            }
+            c["lifecycle"]=previous.at("lifecycle");
+            c["birth_defects"]=previous.at("birth_defects");
+            using Query=bool(__fastcall*)(void*,void*);
+            c["expedition_eligible"]=reinterpret_cast<Query>(base+target::rva::expedition_eligible)(
+                reinterpret_cast<void*>(scene.adventure_box),reinterpret_cast<void*>(component));
+        }
+        result["cats"].push_back(std::move(c));
+    }
+    result["expedition_box"]=expedition_geometry(base,house,true).at("expedition_box");
+    result["expedition_box"]["transfer_enabled"]=true;
+    result["save_on_quit_observation"]=read_save_on_quit_observation(base);
     return result;
 }
 

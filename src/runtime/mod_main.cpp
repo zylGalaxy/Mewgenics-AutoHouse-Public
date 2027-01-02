@@ -69,6 +69,7 @@ struct SceneObserver {
     autohouse::RuntimeSchedule schedule;
     std::vector<std::uint64_t> activity;
     std::filesystem::path plan_record;
+    bool strip_management=false;
     bool manual_job=false;
     HWND plan_banner=nullptr;
     std::wstring banner_text;
@@ -85,6 +86,7 @@ struct SceneObserver {
     autohouse::RuleSet birth_enhancements;
     autohouse::TestFood test_food;
     bool published_food_ready=false;
+    nlohmann::json player_preview;
     bool management_enabled = false;
     bool expedition_probe = false;
     std::unique_ptr<autohouse::PoolController> expedition_pool;
@@ -305,6 +307,25 @@ nlohmann::json capture_house(SceneObserver& observer, void* house) {
     if(snapshot.at("complete")==true)try{
         const bool scoped=observer.daily_cleanup&&snapshot.at("save_id")==observer.daily_cleanup->save_id;
         const auto day=snapshot.at("day").get<long long>();
+        if constexpr(!developer){
+            // A user install has no task generator. Carry an existing ledger only
+            // when every protected identity can be verified, and pin those cats.
+            if(observer.book.ready()&&!observer.book.record().at("tasks").empty()&&observer.task_config.is_null()){
+                std::set<std::string> protected_ids;
+                for(const auto& row:observer.book.record().at("tasks")){
+                    const auto id=row.at("id").get<std::string>();
+                    auto& cats=snapshot.at("cats");
+                    auto cat=std::find_if(cats.begin(),cats.end(),[&](const auto& c){
+                        return c.at("id")==id&&c.at("native_id64")==row.at("native_id64")&&c.at("stray")==false;
+                    });
+                    if(cat==cats.end())throw std::runtime_error("Cannot verify inherited task identity");
+                    (*cat)["user_protected"]=true;
+                    protected_ids.insert(id);
+                }
+                snapshot["runtime_task_tracking"]={{"in_scope",true},{"ready",true},{"protected_ids",protected_ids},
+                    {"frontiers",nlohmann::json::array()},{"source","verified_identity_locks"}};
+            }
+        }
         observer.book.observe(snapshot,scoped&&observer.daily_plan?&*observer.daily_plan:nullptr,
             scoped&&observer.schedule.last_auto==day);
         if(scoped&&observer.book.planned())observer.schedule.last_auto=day;
@@ -395,6 +416,7 @@ void process_management(SceneObserver& observer, void* house, const nlohmann::js
     std::string save_id;
     long long day = 0;
     observer.pending_move_baseline=nullptr;observer.pending_move_actions=nullptr;
+    nlohmann::json pending_preview;
     try {
         auto request = daily_request ? *daily_request : read_task_json(processing);
 
@@ -407,8 +429,44 @@ void process_management(SceneObserver& observer, void* house, const nlohmann::js
             throw std::runtime_error("Management deployment is scoped to a different save");
         if (!observer.handled_requests.insert(request.at("request_id").get<std::string>()).second)
             throw std::runtime_error("Request ID already handled in this session");
+        if constexpr(!developer) {
+            auto previous=std::exchange(observer.player_preview,nlohmann::json(nullptr));
+            if(daily_request||request.contains("selection_context")||request.contains("population")||
+               request.value("save_house",false)||request.at("actions").empty()||
+               !request.at("actions").is_array()||request.at("actions").size()>512||
+               request.at("session_id")!=observer.session_id||request.at("state_version")!=observer.snapshot_version)
+                throw std::runtime_error("Invalid player request or stale observation");
+            const bool rooms=request.contains("planner_context"),furniture=request.contains("furniture_context");
+            if(rooms&&furniture)throw std::runtime_error("Mixed player operation");
+            for(const auto& action:request.at("actions")){
+                const auto kind=action.at("kind").get<std::string>();
+                if(rooms?kind!="MoveCat":furniture?(kind!="StoreFurniture"&&kind!="PlaceFurniture"):
+                    (kind!="CleanPoop"&&kind!="TrashDeadCat"))
+                    throw std::runtime_error("Unsupported player operation");
+            }
+            auto ticket=request;
+            ticket["execute"]=false;
+            if(request.at("execute").get<bool>()){
+                ticket["request_id"]=ticket.at("player_preview_id");
+                ticket.erase("player_preview_id");
+                if(furniture)ticket.at("furniture_context").erase("preview_id");
+                if(previous!=ticket)throw std::runtime_error("Refresh player preview before confirming");
+            }else pending_preview=std::move(ticket);
+        }
         // A batch is bound to the exact in-memory publication. The worker
         // sees a value copy. collect() still compares a fresh native capture.
+        if(observer.strip_management){
+            if(!observer.expedition_pool||!observer.expedition_pool->management_idle()||request.contains("selection_context")||
+               request.contains("population")||request.value("save_house",false))
+                throw std::runtime_error("Finish selection before management");
+            for(const auto& step:request.at("actions")){
+                const auto kind=step.at("kind").get<std::string>();
+                if(kind!="CleanPoop"&&kind!="TrashDeadCat"&&!(kind=="MoveCat"&&request.contains("planner_context"))&&
+                   !((kind=="StoreFurniture"||kind=="PlaceFurniture")&&request.contains("furniture_context")))
+                    throw std::runtime_error("Not a menu operation");
+            }
+            if(request.at("execute")==true)observer.expedition_pool->invalidate_preview();
+        }
         const bool population=request.contains("population");
         auto published = (daily_request||population) ? observer.last_snapshot : read_task_json(directory / L"live-house.json");
         if(population)published["state_version"]=observer.snapshot_version;
@@ -607,6 +665,8 @@ void process_management(SceneObserver& observer, void* house, const nlohmann::js
         observer.pending_origin = origin;
         return; // Keep the claim until deferred removals and guarded save complete.
     }
+    if constexpr(!developer)if(result.value("success",false)&&!pending_preview.is_null())
+        observer.player_preview=std::move(pending_preview);
     publish_management_result(observer, result, origin);
     observer.next_snapshot_tick = 0; // publish refreshed state after both success and partial failure
 }
@@ -1064,7 +1124,24 @@ void __cdecl observe_scene(void* user_data) noexcept {
                         auto actual=capture_house(observer,house);
                         actual["state_version"]=observer.snapshot_version;
                         return actual;
-                    },[&]{observer.game_writes=true;observer.next_snapshot_tick=0;},verified_readback);
+                    },[&]{observer.game_writes=true;observer.next_snapshot_tick=0;},verified_readback,
+                    [&](const std::string& id,bool readback){
+                        const auto dir=observer.output.parent_path();
+                        if(!observer.task_tracking_ready||observer.house_identity!=house||
+                            std::filesystem::exists(dir/L"collection-request.json")||
+                            std::filesystem::exists(dir/L"collection-processing.json"))
+                            throw std::runtime_error("Wait for protection updates");
+                        const auto address=reinterpret_cast<std::uintptr_t>(house);
+                        auto key=autohouse::house_activity(observer.game_base,address,true);
+                        if(!readback&&key!=observer.activity)throw std::runtime_error("Refresh changed house");
+                        auto actual=autohouse::observe_transfer(observer.game_base,address,observer.last_snapshot,id,readback);
+                        actual["state_version"]=observer.snapshot_version;
+                        if(readback){
+                            observer.activity=std::move(key);
+                            observer.next_snapshot_tick=GetTickCount64()+1250;
+                        }
+                        return actual;
+                    });
                 // Do not take a third full House capture between an individual transfer and its readback.
                 const auto& pool_state=observer.expedition_pool->panel_status();
                 if(observer.expedition_pool->right_strip()&&pool_state.is_object()&&
@@ -1078,6 +1155,7 @@ void __cdecl observe_scene(void* user_data) noexcept {
                         observer.next_snapshot_tick=0;
                     }
                 }
+                if(poll&&observer.strip_management)process_management(observer,house);
             } else if(poll)process_management(observer, house);
             if(observer.book.computing())return;
             const bool settled=cadence.settle&&now>=cadence.settle&&!cadence.left_down;
@@ -1269,6 +1347,7 @@ DWORD WINAPI initialize(void* context) noexcept {
             if constexpr (developer) if (std::filesystem::exists(management_path)) {
                 std::ifstream settings(management_path);
                 const auto config = nlohmann::json::parse(settings);
+                observer->strip_management=config.value("strip_management",false);
                 observer->management_enabled = config.at("schema_version") == 1 && config.at("enabled").get<bool>();
                 if (config.contains("save_id")) {
                     observer->management_save_id = config.at("save_id").get<std::string>();
@@ -1403,6 +1482,22 @@ DWORD WINAPI initialize(void* context) noexcept {
                 read_ids(policy.at("locked_furniture_instance_ids"), observer->locked_furniture);
                 observer->explicit_policy = true;
             }
+            if constexpr(!developer){
+                if(observer->explicit_policy&&observer->catalog){
+                    const auto policy=read_task_json(policy_path);
+                    if(policy.value("reviewed_management",false)){
+                        const auto& save=observer->policy_save_id;
+                        if((save!="steamcampaign01.sav"&&save!="steamcampaign02.sav"&&save!="steamcampaign03.sav")||
+                            !autohouse::verify_management_layout(observer->game_base))
+                            throw std::runtime_error("Unsupported player save or management layout");
+                        observer->management_save_id=save;
+                        observer->management_enabled=true;
+                        observer->planner_coordination_enabled=true;
+                        observer->furniture_rooms={"Floor1_Large","Floor1_Small","Floor2_Large","Floor2_Small","Attic"};
+                        if(save=="steamcampaign03.sav")observer->furniture_rooms.erase("Floor1_Small");
+                    }
+                }
+            }
             const auto tasks_path=directory/L"task-tracking.json";
             if(std::filesystem::exists(tasks_path)) {
                 observer->task_config=read_task_json(tasks_path);
@@ -1444,13 +1539,18 @@ DWORD WINAPI initialize(void* context) noexcept {
             if(last.is_object())
                 observer->selection=autohouse::panel::merge_selection(observer->selection,std::move(last),true);
             if constexpr (developer) if(std::filesystem::exists(pool_path)) {
-                if(!observer->catalog||observer->management_enabled||observer->expedition_probe||observer->disposition_preview_only||
+                if(observer->strip_management&&(!observer->management_enabled||observer->management_save_id!=autohouse::test_food_save||
+                    !observer->planner_coordination_enabled||observer->live_disposition_enabled||observer->test_food.enabled||
+                    observer->task_config.is_null()||!read_task_json(pool_path).value("right_strip",false)))
+                    throw std::runtime_error("Invalid combined strip scope");
+                if(!observer->catalog||(observer->management_enabled&&!observer->strip_management)||observer->expedition_probe||observer->disposition_preview_only||
                     !observer->explicit_policy||observer->policy_save_id!=autohouse::test_food_save||
                     !observer->birth_enhancement_save.empty()||observer->daily_cleanup||observer->daily_plan)
                     throw std::runtime_error("Pool requires dedicated third-slot deployment with explicit locks");
                 observer->expedition_pool=std::make_unique<autohouse::PoolController>(read_task_json(pool_path),
                     *observer->catalog,observer->output.parent_path()/L"expedition-pool-status.json");
             }
+            report["capabilities"]["strip_management"]=observer->strip_management&&observer->expedition_pool!=nullptr;
             report["capabilities"]["expedition_box_transfer"]=observer->expedition_pool&&observer->expedition_pool->box_transfers();
             report["capabilities"]["expedition_pool"]=observer->expedition_pool!=nullptr;
             report["capabilities"]["expedition_preview_only"]=observer->expedition_pool&&observer->expedition_pool->read_only();
