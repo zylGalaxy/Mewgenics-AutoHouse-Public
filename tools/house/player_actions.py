@@ -127,6 +127,17 @@ def check_session(folder,s):
         raise ValueError("请先清空出征盒")
 
 
+class StalePreview(ValueError):
+    """A read-only preview was rejected before any native operation."""
+
+
+def stale_preview(request,ack):
+    return (request.get("execute") is False and ack.get("success") is False
+            and ack.get("game_writes") is False and ack.get("results")==[]
+            and ack.get("request_id")==request["request_id"]
+            and ack.get("error")=="House changed since the published observation; refresh preview")
+
+
 def send(folder,state,request):
     check_session(folder,state)
     dest=folder/"management-request.json"
@@ -143,6 +154,7 @@ def send(folder,state,request):
         if not result.exists():continue
         ack=read(result)
         if ack.get("request_id")!=token:continue
+        if stale_preview(request,ack):raise StalePreview(ack["error"])
         if not ack.get("success"):raise ValueError(ack.get("error") or "原生核对失败")
         if not request["execute"] and ack.get("game_writes") is not False:raise ValueError("预览状态异常")
         if request["execute"] and not ack.get("game_writes"):raise ValueError("没有确认变更")

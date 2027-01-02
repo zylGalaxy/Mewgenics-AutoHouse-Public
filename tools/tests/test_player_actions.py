@@ -19,7 +19,7 @@ class PlayerActions(unittest.TestCase):
             prevent_kittens=0,breed_suppression=0),geometry=dict(grid_width=4,grid_height=4,collision_cells_raw=[0]*16))
         self.s=dict(save_id="steamcampaign02.sav",source={"session_id":"abc"},day=8,state_version=1,
                     furniture=[self.item],rooms=[room],cats=[])
-        self.cfg=dict(planner=dict(rooms=[dict(id="A",role="breed",breeding=True,safe=True)]))
+        self.cfg=dict(policy={},planner=dict(rooms=[dict(id="A",role="breed",breeding=True,safe=True)]))
 
     def test_stock(self):
         self.assertEqual(player.special_options(self.s,self.cfg)[0]["action"]["subject_id"],"7")
@@ -57,6 +57,36 @@ class PlayerActions(unittest.TestCase):
                     self.assertEqual(player.execute(root,self.s,actions,None,log)["completed"],2)
                     self.assertEqual([c["state_version"] for c in calls],[1,1,2,2])
                     self.assertEqual(len({c["request_id"] for c in calls}),4)
+
+    def test_read_only_rejection(self):
+        req=dict(request_id="a",execute=False)
+        ack=dict(request_id="a",success=False,game_writes=False,results=[],
+                 error="House changed since the published observation; refresh preview")
+        self.assertTrue(player.stale_preview(req,ack))
+        self.assertFalse(player.stale_preview(req|dict(execute=True),ack))
+        for change in (dict(request_id="b"),dict(game_writes=True),dict(results=[{}]),dict(error="timeout")):
+            self.assertFalse(player.stale_preview(req,ack|change))
+
+    def test_refresh_cleanup(self):
+        from Desk import Desk
+        from types import SimpleNamespace
+        desk=Desk.__new__(Desk)
+        desk.a=SimpleNamespace(snapshot=Path("mock/live-house.json"))
+        desk.cfg=self.cfg
+        self.item.update(type_id="poop",room_id="A")
+        actions=player.cleanup(self.s,self.cfg)
+        desk.player_ready=lambda:True
+        for change in ({},dict(day=9),dict(save_id="other"),dict(furniture=[]),
+                       dict(source={"session_id":"other"})):
+            desk.s=self.s
+            live=self.s|dict(state_version=2)|change
+            desk.refresh=lambda:setattr(desk,"s",live)
+            with patch("Desk.storage.read",return_value=live),patch("Desk.time.sleep"):
+                if change:
+                    with self.assertRaises(ValueError):desk.refresh_cleanup(actions)
+                else:
+                    self.assertTrue(desk.refresh_cleanup(actions))
+                    self.assertEqual(desk.ticket[3],actions)
 
     def test_verified(self):self.sequence(False)
     def test_mismatch(self):self.sequence(True)

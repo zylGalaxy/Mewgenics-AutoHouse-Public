@@ -284,6 +284,9 @@ class Desk:
         record=self.folder/"operations"/(key+".json")
         try:
             return player.execute(self.verify_live(),self.s,review[3],review[4],record)
+        except player.StalePreview as exc:
+            count=storage.read(record)["completed"] if record.exists() else 0
+            raise player.StalePreview(f"猫舍状态已变化，已完成 {count} 步。请刷新后核对。") from exc
         except Exception as exc:
             count=storage.read(record)["completed"] if record.exists() else 0
             raise ValueError(f"已核实 {count} 步，剩余操作停止。请刷新并核对，勿重复提交。{exc}") from exc
@@ -317,6 +320,24 @@ class Desk:
                     matches=[r for r in plan["annealed"]["matched_pairs"] if r.get("allocated_profile")],
                     **self.offer(preview["actions"],context))
 
+    def refresh_cleanup(self,actions):
+        # No execution request was sent. Recompute only on a newer stable snapshot
+        # of the same House day and require an identical list of droppings.
+        before=signature(self.s)
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            time.sleep(.3)
+            live=storage.read(self.a.snapshot)
+            if signature(live)[:3]!=before[:3]:break
+            if live["state_version"]<=before[3]:continue
+            if storage.read(self.a.snapshot.parent/"live-house-heartbeat.json")["state_version"]!=live["state_version"]:continue
+            self.refresh()
+            if signature(self.s)!=signature(live) or not self.player_ready():break
+            current=[a for a in player.cleanup(self.s,self.cfg) if a["kind"]=="CleanPoop"]
+            if not current or current!=actions:break
+            return self.offer(current)["ticket"]
+        raise ValueError("清理范围或连接已变化，请手动核对")
+
     def run_daily(self):
         # Session-only opt-in. One durable claim per save/day before any submission.
         if not self.auto or self.ticket or not self.a.live:return
@@ -344,7 +365,11 @@ class Desk:
                     actions=result["action_preview"]["actions"]
                     if len(actions)>5:raise ValueError("超过每日五步，请手动核对")
                 if actions:
-                    self.commit(result["ticket"])
+                    try:
+                        self.commit(result["ticket"])
+                    except player.StalePreview:
+                        if mode!="clean":raise
+                        self.commit(self.refresh_cleanup(actions))
                     self.refresh()
                     if mode=="clean" and "plan" in self.auto:
                         deadline=time.monotonic()+8
